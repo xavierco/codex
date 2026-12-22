@@ -7,6 +7,11 @@ import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { addAssistant, login, setupClinic, userBySession } from "@/lib/accounts";
 import { appointmentsOn, createAppointment, reschedule } from "@/lib/appointments";
+import { addService, createCharge, recordInvoice, voidRecord } from "@/lib/billing";
+import { addExpense } from "@/lib/expenses";
+import { addClinicDocument, addObligation, completeObligation, listObligations } from "@/lib/paperwork";
+import { saveRate } from "@/lib/rates";
+import { dateKey } from "@/lib/time";
 import { backupName, backupNow, backupStatus, backupWarning, filesToDelete, isDue, runDueBackups, saveBackupConfig } from "@/lib/backup";
 import { SKIPPED_TABLES, TABLES } from "@/lib/backup-format";
 import type { User } from "@/lib/core";
@@ -30,6 +35,25 @@ const restore = (file: string, dir: string, pass = secret, extra: string[] = [])
   promisify(execFile)(process.execPath, ["scripts/restore.mjs", file, ...extra], {
     env: { ...process.env, BACKUP_PASSWORD: pass, DATA_DIR: dir, DATABASE_URL: "" },
   });
+
+/** Deja al menos una fila en cada tabla de dinero y papeleo. */
+async function seedMoney() {
+  await saveRate(dentist, dateKey(), "948,46380000");
+  await addService(dentist, "Limpieza", "30");
+  const charge = await createCharge(dentist, {
+    patientId, rate: "", items: [{ name: "Limpieza «profunda»", usd: "30" }], payment: { method: "zelle", amount: "10", rate: "" },
+  });
+  await recordInvoice(dentist, charge, { number: "1", control: "00-000001" });
+  const expense = await addExpense(dentist, {
+    supplierName: "Depósito", supplierRif: "J-2", docType: "factura", docNumber: "9", control: "", category: "Insumos",
+    currency: "USD", amount: "5", rate: "", support: bytes,
+  });
+  await voidRecord(dentist, "expense", expense, "repetido");
+  await addClinicDocument(dentist, { title: "Permiso sanitario", expires: "2027-03-01", file: bytes });
+  await addObligation(dentist, { title: "Declarar", due: "2027-01-31", repeats: "mensual", notes: "" });
+  const [obligation] = await listObligations(dentist);
+  await completeObligation(dentist, obligation.id, obligation.due_on);
+}
 
 async function dumpAll() {
   const all: Record<string, string[]> = {};
@@ -60,6 +84,7 @@ beforeAll(async () => {
   await addToothRecord(dentist, patientId, 36, "O", "caries");
   attachmentId = await addAttachment(dentist, patientId, { kind: "radiografia", title: "Rx", fromPatient: true, bytes });
   await signConsent(dentist, patientId, { title: "T", body: "B", signerName: "José", signerId: "V-1", relationship: "paciente", signature: "data:image/png;base64,AAAA" });
+  await seedMoney();
 }, 60_000);
 
 afterAll(async () => {

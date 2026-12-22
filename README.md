@@ -1,6 +1,6 @@
 # Consultorio odontológico (Venezuela)
 
-Agenda, pacientes, historia clínica con odontograma, archivos y consentimiento firmado.
+Agenda, pacientes, historia clínica con odontograma, archivos y consentimiento firmado. Cobros en USD y Bs, gastos, relación mensual para el contador y avisos de vencimientos.
 Plan y obligaciones legales investigadas: carpeta `docs/`.
 
 ## Probar con datos ficticios
@@ -30,6 +30,16 @@ npm start
 - En la red local la conexión va sin cifrar (HTTP). No la publique en internet así.
 - Los datos quedan en `data/pg`. No ejecute dos copias de la app sobre la misma carpeta.
 - Con `DATABASE_URL` se usa un servidor PostgreSQL en vez de `data/pg`.
+
+## Cobros y papeleo
+
+- **Caja → Tasa BCV:** «Traer del BCV» la lee de bcv.org.ve cuando usted lo pide; si no hay internet o la página cambia, se escribe a mano. Cada cobro y pago guarda la tasa del día y los Bs de ese momento.
+- **La app no emite facturas.** En cada cobro copie los datos al portal del SENIAT o a su medio autorizado y anote el número y control que le asigne.
+- Cobros, pagos y gastos no se editan ni se borran: se anulan con un motivo (solo el odontólogo).
+- **Caja → Gastos y compras:** guarde cada compra con foto o PDF del soporte.
+- **Papeleo → Relación del mes:** el paquete .zip trae el Excel (ventas, compras y detalle) y los soportes. Para PDF use «Imprimir o guardar PDF».
+- **Papeleo:** fechas por cumplir y documentos con vencimiento. Las fechas propuestas salen de `docs/01-obligaciones-venezuela.md`; confírmelas con su contador.
+- La asistente puede cobrar y anotar gastos; no ve Papeleo ni las relaciones, y no puede anular.
 
 ## Respaldo
 

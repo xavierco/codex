@@ -16,7 +16,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         </div>
         <form action={logoutAction}><button className="button ghost">Salir</button></form>
       </header>
-      <Nav />
+      <Nav dentist={user.role === "odontologo"} />
       <main className="page">{children}</main>
     </>
   );

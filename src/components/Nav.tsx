@@ -6,14 +6,16 @@ import { usePathname } from "next/navigation";
 const ITEMS = [
   { href: "/", label: "Agenda" },
   { href: "/pacientes", label: "Pacientes" },
+  { href: "/caja", label: "Caja" },
+  { href: "/papeleo", label: "Papeleo", dentistOnly: true },
   { href: "/ajustes", label: "Ajustes" },
 ];
 
-export default function Nav() {
+export default function Nav({ dentist }: { dentist: boolean }) {
   const path = usePathname();
   return (
     <nav className="nav">
-      {ITEMS.map((item) => {
+      {ITEMS.filter((item) => dentist || !item.dentistOnly).map((item) => {
         const active = item.href === "/" ? path === "/" || path.startsWith("/citas") : path.startsWith(item.href);
         return (
           <Link key={item.href} href={item.href} className={active ? "active" : ""} aria-current={active ? "page" : undefined}>

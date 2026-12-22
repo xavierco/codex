@@ -132,8 +132,8 @@ export function updatePatient(user: User, id: string, input: PatientInput) {
   });
 }
 
-export async function getPatient(user: User, id: string): Promise<Patient | null> {
-  const rows = await sql<Patient>(`select ${PATIENT_COLUMNS} from patients where id=$1 and clinic_id=$2`, [id, user.clinicId]);
+export async function getPatient(user: User, id: string, query: Query = sql): Promise<Patient | null> {
+  const rows = await query<Patient>(`select ${PATIENT_COLUMNS} from patients where id=$1 and clinic_id=$2`, [id, user.clinicId]);
   return rows[0] ?? null;
 }
 

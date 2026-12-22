@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { balanceOf, chargesWhere } from "@/lib/billing";
 import { ANTECEDENTS } from "@/lib/catalog";
 import type { User } from "@/lib/core";
+import { formatUsd } from "@/lib/money";
 import { formatPhone, getClinicalProfile, Patient } from "@/lib/patients";
 import { ageOn } from "@/lib/time";
 
@@ -14,6 +16,7 @@ export default async function PatientHeader({ user, patient, tab }: { user: User
       ]
     : [];
   const base = `/pacientes/${patient.id}`;
+  const debt = (await chargesWhere(user, "c.patient_id = $2", [patient.id])).reduce((sum, c) => sum + balanceOf(c), 0);
   const tabs = dentist
     ? [["", "Historia"], ["/odontograma", "Odontograma"], ["/archivos", "Archivos"], ["/consentimientos", "Firmas"]]
     : [["", "Resumen"]];
@@ -22,7 +25,10 @@ export default async function PatientHeader({ user, patient, tab }: { user: User
     <header className="stack">
       <div className="split">
         <h1>{patient.full_name}</h1>
-        <Link className="button" href={`${base}/editar`}>Editar datos</Link>
+        <div className="actions">
+          <Link className="button" href={`/caja/cobrar?paciente=${patient.id}`}>Cobrar</Link>
+          <Link className="button" href={`${base}/editar`}>Editar datos</Link>
+        </div>
       </div>
       <p className="muted">
         {[
@@ -34,6 +40,7 @@ export default async function PatientHeader({ user, patient, tab }: { user: User
       </p>
       {patient.provisional && <p className="notice warn">Ficha provisional: complete los datos cuando el paciente llegue.</p>}
       {alerts.length > 0 && <p className="notice error"><strong>Atención:</strong> {alerts.join(" · ")}</p>}
+      {debt > 0 && <p className="notice warn">Tiene {formatUsd(debt)} por pagar. <Link href="/caja">Ver en Caja</Link></p>}
       <nav className="tabs">
         {tabs.map(([path, label]) => (
           <Link key={label} href={`${base}${path}`} className={path === tab ? "active" : ""}>{label}</Link>

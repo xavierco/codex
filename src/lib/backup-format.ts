@@ -27,12 +27,22 @@ export const TABLES: { name: string; order: string; batch: number }[] = [
   { name: "tooth_records", order: "seq", batch: 500 },
   { name: "attachments", order: "created_at, id", batch: 1 },
   { name: "consents", order: "signed_at, id", batch: 50 },
+  { name: "fx_rates", order: "clinic_id, rate_date", batch: 500 },
+  { name: "services", order: "created_at, id", batch: 200 },
+  { name: "charges", order: "created_at, id", batch: 500 },
+  { name: "payments", order: "created_at, id", batch: 500 },
+  { name: "invoices", order: "seq", batch: 500 },
+  { name: "expenses", order: "created_at, id", batch: 1 },
+  { name: "voids", order: "created_at, id", batch: 500 },
+  { name: "clinic_documents", order: "created_at, id", batch: 1 },
+  { name: "obligations", order: "created_at, id", batch: 200 },
+  { name: "obligation_completions", order: "done_at, id", batch: 500 },
   { name: "audit_log", order: "seq", batch: 500 },
   { name: "backup_config", order: "clinic_id", batch: 10 },
 ];
 /** No se respaldan: las sesiones abiertas no deben revivir y las migraciones se vuelven a aplicar. */
 export const SKIPPED_TABLES = ["sessions", "schema_migrations"];
-const SERIAL_TABLES = ["visits", "visit_addenda", "tooth_records", "audit_log"];
+const SERIAL_TABLES = ["visits", "visit_addenda", "tooth_records", "invoices", "audit_log"];
 
 export class BackupError extends Error {}
 

@@ -48,18 +48,22 @@ a { color: inherit; }
 .inline { display: contents; }
 .muted { color: var(--muted); }
 .small { font-size: .8rem; }
+.big { font-size: 1.6rem; }
+.total { font-weight: 700; font-size: 1.1rem; }
+.voided { opacity: .6; }
+textarea[readonly] { font-size: .9rem; }
 .empty { color: var(--muted); border: 1px dashed var(--line); border-radius: 12px; padding: 24px; text-align: center; }
 
 .topbar { display: flex; justify-content: space-between; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--card); }
 .topbar div { display: flex; flex-direction: column; line-height: 1.2; }
 .topbar span { font-size: .8rem; color: var(--muted); }
 .nav { position: fixed; bottom: 0; left: 0; right: 0; display: flex; background: var(--card); border-top: 1px solid var(--line); z-index: 10; }
-.nav a { flex: 1; text-align: center; padding: 16px 4px; text-decoration: none; color: var(--muted); }
+.nav a { flex: 1; min-width: 0; text-align: center; padding: 16px 2px; font-size: .92rem; text-decoration: none; color: var(--muted); }
 .nav a.active { color: var(--brand); font-weight: 600; box-shadow: inset 0 3px 0 var(--brand); }
 @media (min-width: 700px) {
   body { padding-bottom: 0; }
   .nav { position: static; justify-content: center; border-top: 0; border-bottom: 1px solid var(--line); }
-  .nav a { flex: 0 0 160px; padding: 10px; }
+  .nav a { flex: 0 0 140px; padding: 10px; }
   .nav a.active { box-shadow: inset 0 -3px 0 var(--brand); }
 }
 
@@ -123,3 +127,19 @@ dd { margin: 0; white-space: pre-wrap; }
 .gallery img, .gallery .pdf { width: 100%; height: 130px; object-fit: cover; border-radius: 8px; background: var(--bg); display: flex; align-items: center; justify-content: center; font-weight: 700; }
 .signature { width: 100%; max-width: 600px; aspect-ratio: 3 / 1; background: #fff; border: 2px dashed var(--line); border-radius: 10px; touch-action: none; display: block; }
 .signed { max-width: 320px; width: 100%; background: #fff; border-radius: 8px; }
+
+table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+th, td { text-align: left; vertical-align: top; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+tfoot td { font-weight: 700; }
+.num { text-align: right; white-space: nowrap; }
+.notice ul { margin: 4px 0 0; padding-left: 20px; }
+
+/* El PDF se hace desde el navegador: solo sale la relación, en blanco y negro. */
+@media print {
+  :root { --bg: #fff; --card: #fff; --ink: #000; --muted: #333; --line: #999; }
+  body { padding: 0; font-size: 12px; }
+  .topbar, .nav, .no-print { display: none !important; }
+  .page { max-width: none; padding: 0; }
+  .sheet { border: 0; padding: 0; }
+  tr { break-inside: avoid; }
+}

@@ -1,8 +1,11 @@
 import { addAssistantAction, assistantPasswordAction, deactivateUserAction } from "@/app/actions";
+import { addServiceAction, fiscalDataAction, removeServiceAction } from "@/app/money-actions";
 import AccountSection from "@/components/AccountSection";
 import ActionForm from "@/components/ActionForm";
 import BackupSection from "@/components/BackupSection";
 import { listUsers } from "@/lib/accounts";
+import { fiscalData, listServices } from "@/lib/billing";
+import { formatUsd } from "@/lib/money";
 import { requireUser } from "@/lib/session";
 
 export default async function SettingsPage() {
@@ -17,11 +20,38 @@ export default async function SettingsPage() {
     );
   }
   const users = await listUsers(user);
+  const fiscal = await fiscalData(user);
+  const services = await listServices(user);
   return (
     <div className="stack">
       <h1>Ajustes</h1>
       <AccountSection user={user} />
       <BackupSection user={user} />
+      <section className="card stack">
+        <h2>Datos fiscales</h2>
+        <p className="muted">Encabezan las relaciones que entrega al contador.</p>
+        <ActionForm action={fiscalDataAction} submit="Guardar datos">
+          <label>Nombre o razón social <input name="legal_name" defaultValue={fiscal.legal_name} placeholder={user.fullName} /></label>
+          <label>RIF <input name="rif" defaultValue={fiscal.rif} placeholder="V-12345678-9" /></label>
+          <label>Domicilio fiscal <input name="address" defaultValue={fiscal.address} /></label>
+        </ActionForm>
+      </section>
+      <section className="card stack">
+        <h2>Lista de precios</h2>
+        <p className="muted">Aparecen como botones al hacer un cobro.</p>
+        {services.map((s) => (
+          <div className="line" key={s.id}>
+            <span>{s.name} · {formatUsd(s.price_usd_cents)}</span>
+            <ActionForm action={removeServiceAction.bind(null, s.id)} submit="Quitar" className="inline" buttonClass="button ghost" />
+          </div>
+        ))}
+        <ActionForm action={addServiceAction} submit="Agregar a la lista" resetOnOk>
+          <div className="row">
+            <label>Tratamiento <input name="name" required /></label>
+            <label className="narrow">USD <input name="price" inputMode="decimal" required /></label>
+          </div>
+        </ActionForm>
+      </section>
       <section className="stack">
         <h2>Usuarios</h2>
         {users.map((u) => (

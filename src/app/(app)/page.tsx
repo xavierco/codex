@@ -3,6 +3,7 @@ import AppointmentCard from "@/components/AppointmentCard";
 import { hasRecoveryCode } from "@/lib/accounts";
 import { appointmentsOn } from "@/lib/appointments";
 import { backupStatus, backupWarning } from "@/lib/backup";
+import { paperworkAlerts } from "@/lib/paperwork";
 import { requireUser } from "@/lib/session";
 import { BUSY } from "@/lib/statuses";
 import { addDays, dateKey, formatDay, isDateKey } from "@/lib/time";
@@ -19,6 +20,8 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
   const warning = user.role === "odontologo" ? backupWarning(await backupStatus(user), now) : null;
   const needsCode = user.role === "odontologo" && !(await hasRecoveryCode(user));
 
+  const alerts = user.role === "odontologo" && day === today ? await paperworkAlerts(user) : [];
+
   return (
     <div className="stack">
       <div className="split">
@@ -33,6 +36,11 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
       </div>
       {warning && <p className="notice warn">{warning} <Link href="/ajustes">Revisar respaldo</Link></p>}
       {needsCode && <p className="notice warn">Si olvida su contraseña necesitará un código de recuperación. <Link href="/ajustes">Generarlo</Link></p>}
+      {alerts.length > 0 && (
+        <p className="notice warn">
+          <strong>Papeleo:</strong> {alerts.slice(0, 3).join(" ")}{alerts.length > 3 ? ` Y ${alerts.length - 3} más.` : ""} <Link href="/papeleo">Ver</Link>
+        </p>
+      )}
       <p>{active.length} {active.length === 1 ? "cita" : "citas"}{pending ? ` · ${pending} sin confirmar` : ""}</p>
       {appointments.length === 0 && <p className="empty">No hay citas este día.</p>}
       {appointments.map((a) => (

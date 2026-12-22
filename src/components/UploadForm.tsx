@@ -8,9 +8,9 @@ const SHRINK_OVER = 3 * 1024 * 1024;
 const MAX_SIDE = 3000;
 
 /** Las fotos grandes del teléfono se reducen antes de subirlas; lo demás va tal cual. */
-async function prepare(data: FormData): Promise<string | void> {
+async function prepare(data: FormData, required: boolean): Promise<string | void> {
   const file = data.get("file");
-  if (!(file instanceof File) || !file.size) return "Seleccione un archivo.";
+  if (!(file instanceof File) || !file.size) return required ? "Seleccione un archivo." : undefined;
   let size = file.size;
   if (file.type.startsWith("image/") && file.size > SHRINK_OVER) {
     try {
@@ -32,6 +32,18 @@ async function prepare(data: FormData): Promise<string | void> {
   if (size > MAX_BYTES) return "El archivo supera los 8 MB.";
 }
 
-export default function UploadForm({ action, children }: { action: (s: FormState, f: FormData) => Promise<FormState>; children: React.ReactNode }) {
-  return <ActionForm action={action} submit="Subir archivo" resetOnOk prepare={prepare}>{children}</ActionForm>;
+type Props = {
+  action: (s: FormState, f: FormData) => Promise<FormState>;
+  children: React.ReactNode;
+  submit?: string;
+  /** El archivo se puede dejar vacío. */
+  optional?: boolean;
+};
+
+export default function UploadForm({ action, children, submit = "Subir archivo", optional }: Props) {
+  return (
+    <ActionForm action={action} submit={submit} resetOnOk prepare={(data) => prepare(data, !optional)}>
+      {children}
+    </ActionForm>
+  );
 }
