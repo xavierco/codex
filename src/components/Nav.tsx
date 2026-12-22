@@ -16,7 +16,7 @@ export default function Nav({ dentist }: { dentist: boolean }) {
   return (
     <nav className="nav">
       {ITEMS.filter((item) => dentist || !item.dentistOnly).map((item) => {
-        const active = item.href === "/" ? path === "/" || path.startsWith("/citas") : path.startsWith(item.href);
+        const active = item.href === "/" ? path === "/" || path.startsWith("/citas") || path === "/manana" : path.startsWith(item.href);
         return (
           <Link key={item.href} href={item.href} className={active ? "active" : ""} aria-current={active ? "page" : undefined}>
             {item.label}

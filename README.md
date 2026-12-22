@@ -1,6 +1,6 @@
 # Consultorio odontológico (Venezuela)
 
-Agenda, pacientes, historia clínica con odontograma, archivos y consentimiento firmado. Cobros en USD y Bs, gastos, relación mensual para el contador y avisos de vencimientos.
+Agenda, pacientes, historia clínica con odontograma, archivos y consentimiento firmado. Cobros en USD y Bs, gastos, relación mensual para el contador y avisos de vencimientos. Recordatorios por WhatsApp y vista «Tu mañana».
 Plan y obligaciones legales investigadas: carpeta `docs/`.
 
 ## Probar con datos ficticios
@@ -40,6 +40,15 @@ npm start
 - **Papeleo → Relación del mes:** el paquete .zip trae el Excel (ventas, compras y detalle) y los soportes. Para PDF use «Imprimir o guardar PDF».
 - **Papeleo:** fechas por cumplir y documentos con vencimiento. Las fechas propuestas salen de `docs/01-obligaciones-venezuela.md`; confírmelas con su contador.
 - La asistente puede cobrar y anotar gastos; no ve Papeleo ni las relaciones, y no puede anular.
+
+## Recordatorios y «Tu mañana»
+
+- **La app no envía nada sola.** Prepara el mensaje y abre WhatsApp; usted pulsa enviar allí. Úsela en el teléfono (o WhatsApp Web) del consultorio.
+- Solo se ofrece WhatsApp si el paciente aceptó (casilla en su ficha, o el botón «Aceptó WhatsApp»). Los mensajes no llevan el motivo de la cita.
+- Recordatorios: un día antes (no si la cita se creó con menos de 24 h) y 2 horas antes. La agenda avisa cuántos hay por enviar mientras esté abierta; no llegan notificaciones con la app cerrada.
+- «Abierto en WhatsApp» significa que se abrió el mensaje, no que se haya entregado.
+- **Tu mañana** (botón en la agenda): el próximo día con citas, quién falta por confirmar, quién no llegó y quién quedó sin nueva cita.
+- **Reprogramar** propone huecos libres según **Ajustes → Horario de atención**, sin feriados nacionales.
 
 ## Respaldo
 

@@ -22,6 +22,7 @@ export const TABLES: { name: string; order: string; batch: number }[] = [
   { name: "users", order: "created_at, id", batch: 100 },
   { name: "patients", order: "created_at, id", batch: 500 },
   { name: "appointments", order: "created_at, id", batch: 500 },
+  { name: "reminders", order: "sent_at, id", batch: 500 },
   { name: "visits", order: "seq", batch: 200 },
   { name: "visit_addenda", order: "seq", batch: 200 },
   { name: "tooth_records", order: "seq", batch: 500 },

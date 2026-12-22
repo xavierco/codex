@@ -11,6 +11,8 @@ import { addService, createCharge, recordInvoice, voidRecord } from "@/lib/billi
 import { addExpense } from "@/lib/expenses";
 import { addClinicDocument, addObligation, completeObligation, listObligations } from "@/lib/paperwork";
 import { saveRate } from "@/lib/rates";
+import { allowWhatsapp, markSent } from "@/lib/reminders";
+import { saveHours } from "@/lib/schedule";
 import { dateKey } from "@/lib/time";
 import { backupName, backupNow, backupStatus, backupWarning, filesToDelete, isDue, runDueBackups, saveBackupConfig } from "@/lib/backup";
 import { SKIPPED_TABLES, TABLES } from "@/lib/backup-format";
@@ -38,6 +40,10 @@ const restore = (file: string, dir: string, pass = secret, extra: string[] = [])
 
 /** Deja al menos una fila en cada tabla de dinero y papeleo. */
 async function seedMoney() {
+  await saveHours(dentist, { days: [1, 3], from: "09:00", to: "15:00", breakFrom: "", breakTo: "" });
+  await allowWhatsapp(dentist, patientId);
+  const [{ id: appointmentId }] = await appointmentsOn(dentist, "2027-03-11");
+  await markSent(dentist, appointmentId, "24h");
   await saveRate(dentist, dateKey(), "948,46380000");
   await addService(dentist, "Limpieza", "30");
   const charge = await createCharge(dentist, {

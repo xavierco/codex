@@ -110,7 +110,9 @@ const slot = (form: FormData) => ({
 export async function createAppointmentAction(_: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
   const patientId = text(form, "patient_id");
-  const who = patientId ? { patientId } : { newPatient: { full_name: text(form, "full_name"), phone: text(form, "phone") } };
+  const who = patientId
+    ? { patientId }
+    : { newPatient: { full_name: text(form, "full_name"), phone: text(form, "phone"), whatsapp_opt_in: form.get("whatsapp_opt_in") === "on" } };
   const result = await attempt(() => createAppointment(user, who, slot(form)));
   if (result.error !== undefined) return result;
   redirect(`/?dia=${text(form, "date")}`);
@@ -120,13 +122,14 @@ export async function rescheduleAction(id: string, _: FormState, form: FormData)
   const user = await requireUser();
   const result = await attempt(() => reschedule(user, id, slot(form)));
   if (result.error !== undefined) return result;
-  redirect(`/?dia=${text(form, "date")}`);
+  redirect(`/citas/${result.value}?nueva=1`);
 }
 
 export async function statusAction(id: string, next: Status, _: FormState): Promise<FormState> {
   const user = await requireUser();
   const result = await attempt(() => changeStatus(user, id, next));
   revalidatePath("/");
+  revalidatePath("/manana");
   return result.error !== undefined ? result : {};
 }
 

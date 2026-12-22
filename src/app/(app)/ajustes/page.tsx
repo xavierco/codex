@@ -1,11 +1,13 @@
 import { addAssistantAction, assistantPasswordAction, deactivateUserAction } from "@/app/actions";
 import { addServiceAction, fiscalDataAction, removeServiceAction } from "@/app/money-actions";
+import { hoursAction } from "@/app/reminder-actions";
 import AccountSection from "@/components/AccountSection";
 import ActionForm from "@/components/ActionForm";
 import BackupSection from "@/components/BackupSection";
 import { listUsers } from "@/lib/accounts";
 import { fiscalData, listServices } from "@/lib/billing";
 import { formatUsd } from "@/lib/money";
+import { getHours, WEEKDAYS } from "@/lib/schedule";
 import { requireUser } from "@/lib/session";
 
 export default async function SettingsPage() {
@@ -22,6 +24,7 @@ export default async function SettingsPage() {
   const users = await listUsers(user);
   const fiscal = await fiscalData(user);
   const services = await listServices(user);
+  const hours = await getHours(user);
   return (
     <div className="stack">
       <h1>Ajustes</h1>
@@ -34,6 +37,25 @@ export default async function SettingsPage() {
           <label>Nombre o razón social <input name="legal_name" defaultValue={fiscal.legal_name} placeholder={user.fullName} /></label>
           <label>RIF <input name="rif" defaultValue={fiscal.rif} placeholder="V-12345678-9" /></label>
           <label>Domicilio fiscal <input name="address" defaultValue={fiscal.address} /></label>
+        </ActionForm>
+      </section>
+      <section className="card stack">
+        <h2>Horario de atención</h2>
+        <p className="muted">Sirve para proponer huecos libres al reprogramar. Los feriados nacionales se saltan solos.</p>
+        <ActionForm action={hoursAction} submit="Guardar horario">
+          <div className="actions" role="group" aria-label="Días de atención">
+            {[1, 2, 3, 4, 5, 6, 0].map((d) => (
+              <label className="check" key={d}><input type="checkbox" name="days" value={d} defaultChecked={hours.days.includes(d)} /> {WEEKDAYS[d]}</label>
+            ))}
+          </div>
+          <div className="row">
+            <label>Desde <input type="time" name="from" defaultValue={hours.from} required /></label>
+            <label>Hasta <input type="time" name="to" defaultValue={hours.to} required /></label>
+          </div>
+          <div className="row">
+            <label>Descanso desde <input type="time" name="break_from" defaultValue={hours.breakFrom} /></label>
+            <label>Descanso hasta <input type="time" name="break_to" defaultValue={hours.breakTo} /></label>
+          </div>
         </ActionForm>
       </section>
       <section className="card stack">
