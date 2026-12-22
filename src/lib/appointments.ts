@@ -1,0 +1,132 @@
+import { audit, newId, User, UserError } from "./core";
+import { Query, sql, transaction } from "./db";
+import { insertPatient, PatientInput } from "./patients";
+import { BUSY, RESCHEDULABLE, Status, TRANSITIONS } from "./statuses";
+import { addDays, caracasInstant, formatTime } from "./time";
+
+export type Appointment = {
+  id: string;
+  patient_id: string;
+  patient_name: string;
+  phone: string | null;
+  provisional: boolean;
+  starts_at: Date;
+  ends_at: Date;
+  reason: string;
+  status: Status;
+};
+
+const SELECT = `select a.id, a.patient_id, p.full_name as patient_name, coalesce(p.phone, p.guardian_phone) as phone, p.provisional,
+  a.starts_at, a.ends_at, a.reason, a.status
+  from appointments a join patients p on p.id = a.patient_id`;
+
+export type Slot = { date: string; time: string; minutes: number; reason: string };
+
+function parseSlot(slot: Slot) {
+  const start = caracasInstant(slot.date, slot.time);
+  if (!start) throw new UserError("Elija la fecha y la hora de la cita.");
+  if (!Number.isInteger(slot.minutes) || slot.minutes < 10 || slot.minutes > 480) throw new UserError("La duración no es válida.");
+  return { start, end: new Date(start.getTime() + slot.minutes * 60_000), reason: slot.reason.trim().slice(0, 200) };
+}
+
+/** Serializa los cambios de agenda del consultorio para que dos personas no tomen el mismo rato. */
+async function lockAgenda(query: Query, user: User) {
+  await query("select pg_advisory_xact_lock(hashtext($1))", [user.clinicId]);
+}
+
+async function assertFree(query: Query, user: User, start: Date, end: Date, ignoreId = "") {
+  const clash = await query<{ patient_name: string; starts_at: Date }>(
+    `select p.full_name as patient_name, a.starts_at from appointments a join patients p on p.id=a.patient_id
+     where a.clinic_id=$1 and a.id<>$2 and a.status = any($3) and a.starts_at < $4 and a.ends_at > $5
+     order by a.starts_at limit 1`,
+    [user.clinicId, ignoreId, BUSY, end.toISOString(), start.toISOString()],
+  );
+  if (clash.length) {
+    throw new UserError(`Choca con la cita de ${clash[0].patient_name} a las ${formatTime(new Date(clash[0].starts_at))}`);
+  }
+}
+
+async function insertAppointment(query: Query, user: User, patientId: string, slot: Slot, rescheduledFrom: string | null) {
+  const { start, end, reason } = parseSlot(slot);
+  await assertFree(query, user, start, end);
+  const id = newId("cita");
+  await query(
+    `insert into appointments (id, clinic_id, patient_id, starts_at, ends_at, reason, rescheduled_from, created_by)
+     values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+    [id, user.clinicId, patientId, start.toISOString(), end.toISOString(), reason, rescheduledFrom, user.id],
+  );
+  await audit(query, user, "cita_creada", "appointment", id);
+  return id;
+}
+
+/** Si no viene patientId se crea un paciente provisional con nombre y teléfono. */
+export function createAppointment(user: User, who: { patientId?: string; newPatient?: PatientInput }, slot: Slot) {
+  return transaction(async (query) => {
+    await lockAgenda(query, user);
+    let patientId = who.patientId;
+    if (patientId) {
+      const found = await query("select 1 from patients where id=$1 and clinic_id=$2", [patientId, user.clinicId]);
+      if (!found.length) throw new UserError("Paciente no encontrado.");
+    } else {
+      patientId = await insertPatient(query, user, who.newPatient ?? {}, true);
+    }
+    return insertAppointment(query, user, patientId, slot, null);
+  });
+}
+
+type Row = { patient_id: string; status: Status; starts_at: Date; ends_at: Date };
+
+async function findOwn(query: Query, user: User, id: string): Promise<Row> {
+  const rows = await query<Row>("select patient_id, status, starts_at, ends_at from appointments where id=$1 and clinic_id=$2", [id, user.clinicId]);
+  if (!rows.length) throw new UserError("Cita no encontrada.");
+  return rows[0];
+}
+
+export function changeStatus(user: User, id: string, next: Status, now: Date = new Date()) {
+  return transaction(async (query) => {
+    await lockAgenda(query, user);
+    const current = await findOwn(query, user, id);
+    if (!TRANSITIONS[current.status].includes(next)) {
+      throw new UserError(`Una cita «${current.status}» no puede pasar a «${next}».`);
+    }
+    if (next === "No asistió" && new Date(current.starts_at) > now) throw new UserError("La cita todavía no ha comenzado.");
+    if (BUSY.includes(next) && !BUSY.includes(current.status)) {
+      await assertFree(query, user, new Date(current.starts_at), new Date(current.ends_at), id);
+    }
+    await query("update appointments set status=$2, updated_at=now() where id=$1", [id, next]);
+    await audit(query, user, "cita_estado", "appointment", id, `${current.status} → ${next}`);
+  });
+}
+
+export function reschedule(user: User, id: string, slot: Slot) {
+  return transaction(async (query) => {
+    await lockAgenda(query, user);
+    const current = await findOwn(query, user, id);
+    if (!RESCHEDULABLE.includes(current.status)) throw new UserError(`Una cita «${current.status}» no se puede reprogramar.`);
+    const already = await query("select 1 from appointments where rescheduled_from=$1", [id]);
+    if (already.length) throw new UserError("Esta cita ya fue reprogramada.");
+    // La inasistencia y la cancelación se conservan para las estadísticas.
+    if (current.status === "Pendiente" || current.status === "Confirmada") {
+      await query("update appointments set status='Reprogramada', updated_at=now() where id=$1", [id]);
+    }
+    return insertAppointment(query, user, current.patient_id, slot, id);
+  });
+}
+
+export async function appointmentsOn(user: User, day: string): Promise<Appointment[]> {
+  const from = caracasInstant(day, "00:00");
+  const to = caracasInstant(addDays(day, 1), "00:00");
+  if (!from || !to) return [];
+  return sql<Appointment>(`${SELECT} where a.clinic_id=$1 and a.starts_at >= $2 and a.starts_at < $3 order by a.starts_at`, [
+    user.clinicId, from.toISOString(), to.toISOString(),
+  ]);
+}
+
+export async function appointmentById(user: User, id: string): Promise<Appointment | null> {
+  const rows = await sql<Appointment>(`${SELECT} where a.clinic_id=$1 and a.id=$2`, [user.clinicId, id]);
+  return rows[0] ?? null;
+}
+
+export async function patientAppointments(user: User, patientId: string): Promise<Appointment[]> {
+  return sql<Appointment>(`${SELECT} where a.clinic_id=$1 and a.patient_id=$2 order by a.starts_at desc limit 20`, [user.clinicId, patientId]);
+}
