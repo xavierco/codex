@@ -2,13 +2,16 @@ import Link from "next/link";
 import { createAppointmentAction } from "@/app/actions";
 import ActionForm from "@/components/ActionForm";
 import SlotFields from "@/components/SlotFields";
+import { getCall } from "@/lib/followup";
 import { formatPhone, getPatient, searchPatients } from "@/lib/patients";
 import { requireUser } from "@/lib/session";
 import { dateKey, isDateKey } from "@/lib/time";
 
-export default async function NewAppointmentPage({ searchParams }: { searchParams: Promise<{ paciente?: string; dia?: string; q?: string }> }) {
+export default async function NewAppointmentPage({ searchParams }: { searchParams: Promise<{ paciente?: string; dia?: string; q?: string; llamada?: string }> }) {
   const user = await requireUser();
-  const { paciente, dia, q = "" } = await searchParams;
+  const { paciente, dia, q = "", llamada } = await searchParams;
+  // Desde «Llamadas por devolver»: se rellenan sus datos sin ponerlos en la dirección.
+  const call = llamada ? await getCall(user, llamada) : null;
   const day = dia && isDateKey(dia) ? dia : dateKey();
   const patient = paciente ? await getPatient(user, paciente) : null;
   const matches = !patient && q ? await searchPatients(user, q) : [];
@@ -47,8 +50,8 @@ export default async function NewAppointmentPage({ searchParams }: { searchParam
       <section className="stack">
         <h2>Paciente nuevo</h2>
         <ActionForm action={createAppointmentAction} submit="Agendar">
-          <label>Nombre y apellido <input name="full_name" required autoComplete="off" /></label>
-          <label>Teléfono <input name="phone" type="tel" placeholder="0414-1234567" /></label>
+          <label>Nombre y apellido <input name="full_name" defaultValue={call?.name} required autoComplete="off" /></label>
+          <label>Teléfono <input name="phone" type="tel" placeholder="0414-1234567" defaultValue={formatPhone(call?.phone ?? null)} /></label>
           <label className="check"><input type="checkbox" name="whatsapp_opt_in" /> Acepta recibir mensajes por WhatsApp sobre sus citas</label>
           <SlotFields date={day} />
         </ActionForm>

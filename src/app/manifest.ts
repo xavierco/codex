@@ -6,8 +6,8 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "Consultorio",
     start_url: "/",
     display: "standalone",
-    background_color: "#f6f7f7",
-    theme_color: "#0f766e",
+    background_color: "#f2f6fb",
+    theme_color: "#f2f6fb",
     icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml" }],
   };
 }

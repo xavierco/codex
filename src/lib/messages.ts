@@ -3,6 +3,18 @@ import { addDays, dateKey, formatDay, formatTime } from "./time";
 
 export type ReminderKind = "24h" | "2h" | "reprogramar" | "nueva_fecha";
 
+/** Invitación a control: no depende de una cita. */
+export function controlText(data: { clinic: string; to: string; about: string }): string {
+  const hello = data.to ? `Hola ${shortName(data.to)}, ` : "Hola, ";
+  const visit = data.about ? `la última visita de ${shortName(data.about)}` : "su última visita";
+  return `${hello}le escribimos de ${data.clinic}. Ya pasó un tiempo desde ${visit}; si desea un control, responda este mensaje y le damos una cita. Si prefiere no recibir estos avisos, díganoslo.`;
+}
+
+export function callBackText(clinic: string, name: string): string {
+  const hello = name ? `Hola ${shortName(name)}, ` : "Hola, ";
+  return `${hello}le escribimos de ${clinic}. Vimos su llamada y no pudimos atender. ¿En qué le podemos ayudar?`;
+}
+
 export type MessageData = {
   clinic: string;
   address: string;
@@ -22,7 +34,7 @@ function when(date: Date, now: Date): string {
 }
 
 /** Primer nombre, respetando el tratamiento: «Dra. Ana Pérez» → «Dra. Ana». */
-function shortName(name: string): string {
+export function shortName(name: string): string {
   const parts = name.replace(/\(.*?\)/g, "").trim().split(/\s+/);
   return /^(dr|dra|sr|sra|lic|ing)\.?$/i.test(parts[0]) ? parts.slice(0, 2).join(" ") : (parts[0] ?? "");
 }

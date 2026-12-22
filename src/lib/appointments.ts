@@ -2,7 +2,7 @@ import { audit, newId, User, UserError } from "./core";
 import { Query, sql, transaction } from "./db";
 import { insertPatient, PatientInput } from "./patients";
 import { BUSY, RESCHEDULABLE, Status, TRANSITIONS } from "./statuses";
-import { addDays, caracasInstant, formatTime } from "./time";
+import { addDays, caracasInstant, dateKey, formatTime } from "./time";
 
 export type Appointment = {
   id: string;
@@ -120,6 +120,15 @@ export async function appointmentsOn(user: User, day: string): Promise<Appointme
   return sql<Appointment>(`${SELECT} where a.clinic_id=$1 and a.starts_at >= $2 and a.starts_at < $3 order by a.starts_at`, [
     user.clinicId, from.toISOString(), to.toISOString(),
   ]);
+}
+
+/** De los `days` días desde `from`, cuáles tienen alguna cita en pie. */
+export async function busyDays(user: User, from: string, days: number): Promise<Set<string>> {
+  const rows = await sql<{ starts_at: Date }>(
+    "select starts_at from appointments where clinic_id=$1 and status = any($2) and starts_at >= $3 and starts_at < $4",
+    [user.clinicId, BUSY, caracasInstant(from, "00:00")!.toISOString(), caracasInstant(addDays(from, days), "00:00")!.toISOString()],
+  );
+  return new Set(rows.map((r) => dateKey(new Date(r.starts_at))));
 }
 
 export async function appointmentById(user: User, id: string): Promise<Appointment | null> {

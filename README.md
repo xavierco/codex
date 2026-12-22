@@ -1,6 +1,6 @@
 # Consultorio odontológico (Venezuela)
 
-Agenda, pacientes, historia clínica con odontograma, archivos y consentimiento firmado. Cobros en USD y Bs, gastos, relación mensual para el contador y avisos de vencimientos. Recordatorios por WhatsApp y vista «Tu mañana».
+Agenda, pacientes, historia clínica con odontograma, archivos y consentimiento firmado. Cobros en USD y Bs, gastos, relación mensual para el contador y avisos de vencimientos. Recordatorios por WhatsApp y vista «Tu mañana». Invitación a control.
 Plan y obligaciones legales investigadas: carpeta `docs/`.
 
 ## Probar con datos ficticios
@@ -49,6 +49,14 @@ npm start
 - «Abierto en WhatsApp» significa que se abrió el mensaje, no que se haya entregado.
 - **Tu mañana** (botón en la agenda): el próximo día con citas, quién falta por confirmar, quién no llegó y quién quedó sin nueva cita.
 - **Reprogramar** propone huecos libres según **Ajustes → Horario de atención**, sin feriados nacionales.
+
+## Seguimiento
+
+Botón **Seguimiento** en la agenda.
+
+- **Sin control reciente:** quién lleva 6, 12 o 24 meses sin venir y sin cita. La invitación solo se ofrece a quien aceptó WhatsApp y no se repite en 90 días. «No escribirle más» lo saca de la lista.
+- La conexión automática con WhatsApp Business y la recepción con IA quedan para después de un piloto: necesitan cuentas de pago y un servidor público.
+- El registro de llamadas perdidas está construido pero apagado (`MISSED_CALLS` en `src/lib/features.ts`).
 
 ## Respaldo
 

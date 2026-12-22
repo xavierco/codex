@@ -1,14 +1,27 @@
 import Link from "next/link";
 import AppointmentCard from "@/components/AppointmentCard";
 import AutoRefresh from "@/components/AutoRefresh";
+import Avatar from "@/components/Avatar";
+import Icon, { IconName } from "@/components/Icon";
+import WeekStrip, { weekStart } from "@/components/WeekStrip";
 import { hasRecoveryCode } from "@/lib/accounts";
-import { appointmentsOn } from "@/lib/appointments";
+import { appointmentsOn, busyDays } from "@/lib/appointments";
 import { backupStatus, backupWarning } from "@/lib/backup";
+import { MISSED_CALLS } from "@/lib/features";
+import { openCalls } from "@/lib/followup";
 import { paperworkAlerts } from "@/lib/paperwork";
 import { dueReminders } from "@/lib/reminders";
+import { formatPhone } from "@/lib/patients";
 import { requireUser } from "@/lib/session";
 import { BUSY } from "@/lib/statuses";
-import { addDays, dateKey, formatDay, isDateKey } from "@/lib/time";
+import { dateKey, formatDay, formatTime, isDateKey } from "@/lib/time";
+
+const SHORTCUTS: { href: string; label: string; icon: IconName }[] = [
+  { href: "/manana", label: "Tu mañana", icon: "sun" },
+  { href: "/seguimiento", label: "Seguimiento", icon: "chat" },
+  { href: "/caja/cobrar", label: "Cobrar", icon: "wallet" },
+  { href: "/pacientes/nuevo", label: "Paciente nuevo", icon: "userPlus" },
+];
 
 export default async function AgendaPage({ searchParams }: { searchParams: Promise<{ dia?: string }> }) {
   const user = await requireUser();
@@ -24,22 +37,49 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
 
   const alerts = user.role === "odontologo" && day === today ? await paperworkAlerts(user) : [];
 
+  const calls = MISSED_CALLS ? (await openCalls(user)).length : 0;
   const toSend = (await dueReminders(user, now)).filter(({ visit }) => visit.whatsapp_opt_in).length;
+
+  // La próxima cita de hoy que todavía no ha terminado.
+  const next = day === today ? appointments.find((a) => ["Pendiente", "Confirmada", "En sala"].includes(a.status) && new Date(a.ends_at) > now) : undefined;
+  const busy = await busyDays(user, weekStart(day), 7);
 
   return (
     <div className="stack">
       <AutoRefresh />
       <div className="split">
-        <h1>{day === today ? "Hoy" : formatDay(day)}</h1>
-        <Link className="button primary" href={`/citas/nueva?dia=${day}`}>Nueva cita</Link>
+        <div>
+          <h1>{day === today ? "Hoy" : formatDay(day)}</h1>
+          <p className="muted small">{day === today ? formatDay(day) : "Agenda del día"}</p>
+        </div>
+        <Link className="button primary" href={`/citas/nueva?dia=${day}`}><Icon name="plus" size={18} /> Nueva cita</Link>
       </div>
-      {day === today && <p className="muted">{formatDay(day)}</p>}
-      <div className="actions">
-        <Link className="button" href={`/?dia=${addDays(day, -1)}`}>← Anterior</Link>
-        {day !== today && <Link className="button" href="/">Hoy</Link>}
-        <Link className="button" href={`/?dia=${addDays(day, 1)}`}>Siguiente →</Link>
-        <Link className="button" href="/manana">Tu mañana</Link>
-      </div>
+      <WeekStrip selected={day} today={today} busy={busy} />
+      {next && (
+        <section className="hero" aria-label="Próxima cita">
+          <p className="label">{new Date(next.starts_at) <= now ? "Ahora" : "Próxima cita"}</p>
+          <div className="person">
+            <Avatar name={next.patient_name} large />
+            <div className="grow">
+              <p><Link href={`/pacientes/${next.patient_id}`}><strong>{next.patient_name}</strong></Link></p>
+              <p className="small">{next.reason || "Sin motivo"}</p>
+            </div>
+          </div>
+          <p className="when"><Icon name="clock" size={18} /> {formatTime(new Date(next.starts_at))} – {formatTime(new Date(next.ends_at))} · {next.status}</p>
+          <div className="actions">
+            {next.phone && <a className="button grow" href={`tel:${next.phone}`} aria-label={`Llamar ${formatPhone(next.phone)}`}><Icon name="phone" size={18} /> Llamar</a>}
+            <Link className="button solid grow" href={`/pacientes/${next.patient_id}`}>Ver ficha</Link>
+          </div>
+        </section>
+      )}
+      <nav className="tiles" aria-label="Accesos">
+        {SHORTCUTS.map((s) => (
+          <Link key={s.href} className="tile" href={s.href}>
+            <i><Icon name={s.icon} size={22} /></i>
+            {s.label}
+          </Link>
+        ))}
+      </nav>
       {toSend > 0 && (
         <p className="notice warn">
           {toSend} {toSend === 1 ? "recordatorio" : "recordatorios"} por enviar. <Link href="/manana">Enviar ahora</Link>

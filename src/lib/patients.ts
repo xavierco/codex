@@ -122,7 +122,10 @@ export function updatePatient(user: User, id: string, input: PatientInput) {
     await assertUniqueId(query, user, p.id_type, p.id_number, id);
     const rows = await query(
       `update patients set full_name=$3, id_type=$4, id_number=$5, birth_date=$6, sex=$7, phone=$8, email=$9, address=$10,
-         guardian_name=$11, guardian_phone=$12, whatsapp_opt_in=$13, provisional=false, updated_at=now()
+         guardian_name=$11, guardian_phone=$12,
+         -- Desmarcar la casilla es retirar el permiso; si nunca se preguntó, sigue así.
+         whatsapp_opt_in = case when $13::boolean then true when whatsapp_opt_in is not null then false end,
+         provisional=false, updated_at=now()
        where id=$1 and clinic_id=$2 returning id`,
       [id, user.clinicId, p.full_name, p.id_type, p.id_number, p.birth_date, p.sex, p.phone, p.email, p.address,
         p.guardian_name, p.guardian_phone, p.whatsapp_opt_in],

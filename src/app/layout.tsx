@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = { title: "Consultorio", description: "Agenda e historia clínica odontológica" };
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#0f766e" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#f2f6fb" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

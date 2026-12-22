@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import ActionForm from "@/components/ActionForm";
+import Brand from "@/components/Brand";
 import { hasUsers } from "@/lib/accounts";
 import { recoverAction } from "../actions";
 
@@ -10,6 +11,7 @@ export default async function RecoverPage() {
   if (!(await hasUsers())) redirect("/inicio");
   return (
     <main className="page narrow-page">
+      <Brand />
       <h1>Recuperar la cuenta</h1>
       <p className="muted">
         Para el odontólogo, con su código de recuperación. La asistente debe pedirle al odontólogo una contraseña nueva.

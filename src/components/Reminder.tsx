@@ -11,6 +11,7 @@ type Props = { visit: Visit; kind: ReminderKind; data: MessageData; label: strin
 export default function Reminder({ visit, kind, data, label, primary }: Props) {
   const number = whatsappNumber(contactOf(visit).phone);
   if (!number) return <span className="muted small">{contactOf(visit).phone ? "Teléfono fijo: llame" : "Sin teléfono"}</span>;
+  if (visit.whatsapp_opt_in === false) return <span className="muted small">No quiere mensajes: llame</span>;
   if (!visit.whatsapp_opt_in) {
     return (
       <ActionForm

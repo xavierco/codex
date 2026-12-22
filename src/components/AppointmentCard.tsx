@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { statusAction } from "@/app/actions";
 import ActionForm from "@/components/ActionForm";
+import Avatar from "@/components/Avatar";
+import Icon from "@/components/Icon";
 import type { Appointment } from "@/lib/appointments";
 import type { Role } from "@/lib/core";
 import { formatPhone } from "@/lib/patients";
@@ -24,12 +26,15 @@ export default function AppointmentCard({ appointment: a, role, started }: { app
   return (
     <article className={`card status-${a.status.replace(/\s/g, "-").toLowerCase()}`}>
       <div className="split">
-        <div>
-          <p className="time">{formatTime(new Date(a.starts_at))} – {formatTime(new Date(a.ends_at))}</p>
-          <p><Link href={`/pacientes/${a.patient_id}`}><strong>{a.patient_name}</strong></Link></p>
-          <p className="muted">{a.reason || "Sin motivo"}{a.provisional ? " · ficha provisional" : ""}</p>
-        </div>
+        <p className="time"><Icon name="clock" size={16} /> {formatTime(new Date(a.starts_at))} – {formatTime(new Date(a.ends_at))}</p>
         <span className="badge">{a.status}</span>
+      </div>
+      <div className="person">
+        <Avatar name={a.patient_name} />
+        <div>
+          <p><Link href={`/pacientes/${a.patient_id}`}><strong>{a.patient_name}</strong></Link></p>
+          <p className="muted small">{a.reason || "Sin motivo"}{a.provisional ? " · ficha provisional" : ""}</p>
+        </div>
       </div>
       <div className="actions">
         {role === "odontologo" && (a.status === "En sala" || a.status === "Atendida") && (

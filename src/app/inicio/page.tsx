@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import ActionForm from "@/components/ActionForm";
+import Brand from "@/components/Brand";
 import { hasUsers } from "@/lib/accounts";
 import { setupAction } from "../actions";
 
@@ -9,6 +10,7 @@ export default async function SetupPage() {
   if (await hasUsers()) redirect("/ingresar");
   return (
     <main className="page narrow-page">
+      <Brand />
       <h1>Configure su consultorio</h1>
       <p className="muted">Se hace una sola vez. Esta cuenta será la del odontólogo.</p>
       <ActionForm action={setupAction} submit="Crear consultorio">

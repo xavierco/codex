@@ -10,6 +10,7 @@ import { appointmentsOn, createAppointment, reschedule } from "@/lib/appointment
 import { addService, createCharge, recordInvoice, voidRecord } from "@/lib/billing";
 import { addExpense } from "@/lib/expenses";
 import { addClinicDocument, addObligation, completeObligation, listObligations } from "@/lib/paperwork";
+import { addMissedCall, markFollowUp } from "@/lib/followup";
 import { saveRate } from "@/lib/rates";
 import { allowWhatsapp, markSent } from "@/lib/reminders";
 import { saveHours } from "@/lib/schedule";
@@ -44,6 +45,8 @@ async function seedMoney() {
   await allowWhatsapp(dentist, patientId);
   const [{ id: appointmentId }] = await appointmentsOn(dentist, "2027-03-11");
   await markSent(dentist, appointmentId, "24h");
+  await markFollowUp(dentist, patientId);
+  await addMissedCall(dentist, { phone: "0414-7654321", name: "Nuevo", note: "" });
   await saveRate(dentist, dateKey(), "948,46380000");
   await addService(dentist, "Limpieza", "30");
   const charge = await createCharge(dentist, {

@@ -4,6 +4,8 @@ import ActionForm from "@/components/ActionForm";
 import AutoRefresh from "@/components/AutoRefresh";
 import Reminder from "@/components/Reminder";
 import { balanceOf, chargesWhere } from "@/lib/billing";
+import { MISSED_CALLS } from "@/lib/features";
+import { openCalls } from "@/lib/followup";
 import { formatUsd } from "@/lib/money";
 import { paperworkAlerts } from "@/lib/paperwork";
 import { formatPhone } from "@/lib/patients";
@@ -23,6 +25,7 @@ export default async function MorningPage({ searchParams }: { searchParams: Prom
   const late = await lateVisits(user, now);
   const missed = await missedVisits(user, now);
   const offers = missed.length ? (await freeSlots(user, 45, 3, now)).map((s) => s.start) : [];
+  const calls = MISSED_CALLS ? (await openCalls(user)).length : 0;
   const alerts = user.role === "odontologo" ? await paperworkAlerts(user) : [];
 
   const charges = await chargesWhere(user, "c.patient_id = any($2)", [visits.map((v) => v.patient_id)]);
@@ -137,6 +140,10 @@ export default async function MorningPage({ searchParams }: { searchParams: Prom
             )),
           )}
         </section>
+      )}
+
+      {calls > 0 && (
+        <p className="notice warn">{calls} {calls === 1 ? "llamada" : "llamadas"} por devolver. <Link href="/seguimiento">Ver</Link></p>
       )}
 
       {alerts.length > 0 && (

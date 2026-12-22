@@ -1,6 +1,7 @@
 // Datos ficticios para `npm run demo` (base en data/demo). Las credenciales solo existen ahí.
 import { insertUser } from "./accounts";
 import { newId } from "./core";
+import { MISSED_CALLS } from "./features";
 import type { Query } from "./db";
 import { dateKey } from "./time";
 
@@ -34,6 +35,25 @@ export async function seedDemo(query: Query, transaction: <R>(fn: (q: Query) => 
          values ($1,$2,$3,$4,$5,$6,$7,$8)`,
         [newId("cita"), clinicId, patientId, start.toISOString(), new Date(start.getTime() + 45 * 60_000).toISOString(), person.reason, person.status, dentist],
       );
+    }
+
+    // Para ver «Seguimiento»: alguien atendido hace ocho meses.
+    const oldId = newId("pac");
+    await q(
+      `insert into patients (id, clinic_id, full_name, id_type, id_number, phone, whatsapp_opt_in, created_by)
+       values ($1,$2,'Pedro Salazar (ficticio)','V','45678901','+584240000004',true,$3)`,
+      [oldId, clinicId, dentist],
+    );
+    const past = new Date(Date.now() - 240 * 86_400_000);
+    await q(
+      `insert into appointments (id, clinic_id, patient_id, starts_at, ends_at, reason, status, created_by)
+       values ($1,$2,$3,$4,$5,'Control','Atendida',$6)`,
+      [newId("cita"), clinicId, oldId, past.toISOString(), new Date(past.getTime() + 45 * 60_000).toISOString(), dentist],
+    );
+    if (MISSED_CALLS) {
+      await q("insert into missed_calls (id, clinic_id, phone, name, note, created_by) values ($1,$2,'+584260000005','Carla (ficticia)','Llamó al mediodía',$3)", [
+        newId("lla"), clinicId, dentist,
+      ]);
     }
   });
 }
