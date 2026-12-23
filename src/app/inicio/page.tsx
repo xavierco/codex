@@ -3,6 +3,7 @@ import ActionForm from "@/components/ActionForm";
 import Brand from "@/components/Brand";
 import { hasUsers } from "@/lib/accounts";
 import { setupAction } from "../actions";
+import PasswordInput from "@/components/PasswordInput";
 
 export const dynamic = "force-dynamic";
 
@@ -18,8 +19,8 @@ export default async function SetupPage() {
         <label>RIF (opcional) <input name="rif" placeholder="J-12345678-9" /></label>
         <label>Su nombre y apellido <input name="full_name" required /></label>
         <label>Usuario <input name="username" autoCapitalize="none" autoComplete="username" required /></label>
-        <label>Contraseña (mínimo 8) <input name="password" type="password" autoComplete="new-password" minLength={8} required /></label>
-        <label>Repita la contraseña <input name="password2" type="password" autoComplete="new-password" minLength={8} required /></label>
+        <label>Contraseña (mínimo 8) <PasswordInput name="password" autoComplete="new-password" minLength={8} required /></label>
+        <label>Repita la contraseña <PasswordInput name="password2" autoComplete="new-password" minLength={8} required /></label>
       </ActionForm>
     </main>
   );

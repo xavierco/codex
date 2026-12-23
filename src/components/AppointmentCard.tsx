@@ -11,7 +11,8 @@ import { formatTime } from "@/lib/time";
 
 const VERB: Record<Status, string> = {
   Pendiente: "Quitar confirmación",
-  Confirmada: "Confirmar",
+  Confirmada: "Confirmó",
+  "En camino": "En camino",
   "En sala": "Llegó",
   Atendida: "Marcar atendida",
   "No asistió": "No asistió",
@@ -20,8 +21,14 @@ const VERB: Record<Status, string> = {
 };
 
 export default function AppointmentCard({ appointment: a, role, started }: { appointment: Appointment; role: Role; started: boolean }) {
-  // Volver de «En sala» a «Confirmada» es deshacer «Llegó».
-  const verb = (next: Status) => (a.status === "En sala" && next === "Confirmada" ? "Deshacer llegada" : VERB[next]);
+  // Volver de «En sala» a «Confirmada» es deshacer «Llegó»; de «En camino» a «Confirmada», deshacer «En camino».
+  const verb = (next: Status) => {
+    if (a.status === "En sala" && next === "Confirmada") return "Deshacer llegada";
+    if (a.status === "En camino" && next === "Confirmada") return "Deshacer en camino";
+    // Para citas que aún no llegan, «Cancelada» es el botón rápido «No viene».
+    if (next === "Cancelada" && (a.status === "Pendiente" || a.status === "Confirmada")) return "No viene";
+    return VERB[next];
+  };
   const actions = TRANSITIONS[a.status].filter((next) => next !== "No asistió" || started);
   return (
     <article className={`card status-${a.status.replace(/\s/g, "-").toLowerCase()}`}>

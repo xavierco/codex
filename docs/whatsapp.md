@@ -1,0 +1,69 @@
+# WhatsApp (Cloud API)
+
+Recordatorios de cita por WhatsApp con botones de respuesta. Por defecto está apagado y en modo simulación.
+
+## Variables de entorno
+
+| Variable | Descripción |
+|---|---|
+| `WHATSAPP_ENABLED` | `true` para activar el envío. Cualquier otro valor lo deja apagado. |
+| `WHATSAPP_MODE` | `dryrun` (solo registra, no llama a Meta) o `live` (envía de verdad). Por defecto `dryrun`. |
+| `WHATSAPP_TOKEN` | Token de acceso de la app de Meta. Secreto. |
+| `WHATSAPP_PHONE_ID` | ID del número de teléfono de WhatsApp Business. |
+| `WHATSAPP_GRAPH_VERSION` | Versión de la Graph API (por defecto `v21.0`). |
+| `WHATSAPP_APP_SECRET` | Secreto de la app de Meta; valida la firma `X-Hub-Signature-256` del webhook. Secreto. |
+| `WHATSAPP_VERIFY_TOKEN` | Token de verificación del webhook (paso `hub.verify_token`). Secreto. |
+| `WHATSAPP_CRON_SECRET` | Secreto del tick periódico (`Authorization: Bearer ...`). Secreto. |
+| `WHATSAPP_TEST_ALLOWLIST` | Lista de teléfonos permitidos durante las pruebas; solo se envía a ellos. |
+
+Los secretos no van en el repositorio: se configuran en el entorno de la app.
+
+## Cómo apagar todo
+
+1. Poner `WHATSAPP_ENABLED=false` en el entorno de la app.
+2. Reiniciar la app.
+3. Opcional: quitar la línea de cron (ver abajo), para que el tick deje de llamar.
+
+## Tick cada 5 minutos (cron del host)
+
+Ejecutar el tick desde el host con curl. Sustituir el secreto por el valor real de `WHATSAPP_CRON_SECRET` (no escribirlo en el repositorio):
+
+```
+*/5 * * * * curl -fsS -X POST -H "Authorization: Bearer <WHATSAPP_CRON_SECRET>" http://127.0.0.1:3000/api/internal/whatsapp/tick >/dev/null 2>&1
+```
+
+## Plantillas (para aprobar en Meta)
+
+Categoría `utility`. Textos tal cual están en `src/lib/whatsapp/templates.ts` (`TEMPLATE_TEXTS`).
+
+**Idioma:** el código de idioma enviado a Meta sale de la variable de entorno `WHATSAPP_TEMPLATE_LANG` (por defecto `es`; por ejemplo `es_CO`). Se lee al construir cada payload, así que cambiarla no requiere tocar código. Debe coincidir con el idioma con el que se aprobó la plantilla en Meta.
+
+**cita_recordatorio_24h** (`r24`)
+
+> Hola {{1}}, te recordamos tu cita en {{2}} el {{3}} a las {{4}}, ¿nos confirmas tu asistencia?
+
+Botones: `Sí, asistiré`, `No podré ir`, `Dejar de recibir`
+
+**cita_recordatorio_2h** (`r2`)
+
+> Hola {{1}}, tu cita en {{2}} es hoy a las {{3}}, y si ya vas en camino, avísanos con el botón.
+
+Botones: `Estoy en camino`, `No podré ir`
+
+**cita_cancelada** (`cancel`)
+
+> Hola {{1}}, tu cita en {{2}} del {{3}} a las {{4}} fue cancelada. Escríbenos o contacta al consultorio para una nueva fecha.
+
+Sin botones.
+
+## Probar en local
+
+Ver `scripts/wa-sim.mjs` (cabecera con ejemplos). Usa secretos de prueba, nunca llama a Meta.
+
+## Reversa completa
+
+1. `WHATSAPP_ENABLED=false` y reiniciar la app.
+2. Quitar la línea de cron del host.
+3. Desuscribir el webhook en el panel de Meta.
+4. Eliminar las tablas (destruye el historial):
+   `DROP TABLE wa_inbound, wa_outbound, wa_optout;`

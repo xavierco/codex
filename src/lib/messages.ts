@@ -53,7 +53,7 @@ function compose(kind: ReminderKind, data: MessageData, now: Date): string {
     return `${hello}le recordamos ${cita} en ${data.clinic} ${at}.${ask} Si no es posible venir, avísenos para dar otro horario.`;
   }
   if (kind === "2h") {
-    return `${hello}${cita} en ${data.clinic} es ${at}.${data.address ? ` Dirección: ${data.address}.` : ""} ¡Le esperamos!`;
+    return `${hello}${cita} en ${data.clinic} es ${at}.${data.address ? ` Dirección: ${data.address}.` : ""} ¡Le esperamos! Responda SÍ para confirmar, NO si no puede venir, o ESTOY EN CAMINO.`;
   }
   if (kind === "nueva_fecha") {
     return `${hello}${cita} en ${data.clinic} quedó para ${at}. Si no le sirve, avísenos.`;

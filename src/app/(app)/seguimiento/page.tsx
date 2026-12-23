@@ -25,7 +25,7 @@ export default async function FollowUpPage({ searchParams }: { searchParams: Pro
       <h1>Seguimiento</h1>
 
       {MISSED_CALLS && (
-        <section className="stack">
+        <section className="stack list-grid">
           <h2>Llamadas por devolver{calls.length ? ` (${calls.length})` : ""}</h2>
           {calls.length === 0 && <p className="muted">Ninguna.</p>}
           {calls.map((c) => {
@@ -61,7 +61,7 @@ export default async function FollowUpPage({ searchParams }: { searchParams: Pro
         </section>
       )}
 
-      <section className="stack">
+      <section className="stack list-grid">
         <h2>Sin control reciente{dormant.total ? ` (${dormant.total})` : ""}</h2>
         <div className="actions">
           {MONTH_OPTIONS.map((m) => (

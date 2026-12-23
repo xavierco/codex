@@ -62,6 +62,12 @@ async function seedMoney() {
   await addObligation(dentist, { title: "Declarar", due: "2027-01-31", repeats: "mensual", notes: "" });
   const [obligation] = await listObligations(dentist);
   await completeObligation(dentist, obligation.id, obligation.due_on);
+  // Una baja (se respalda) y una cola de WhatsApp (no se respalda).
+  await sql("insert into wa_optout (phone, source) values ('584141234567', 'baja')");
+  await sql(
+    "insert into wa_outbound (id, clinic_id, appointment_id, patient_id, kind, to_phone, appt_starts_at, template) values ('wa-prueba-1', (select id from clinics limit 1), $1, $2, 'r24', '584141234567', '2027-03-11T13:00:00Z', 'recordatorio')",
+    [appointmentId, patientId],
+  );
 }
 
 async function dumpAll() {
@@ -191,6 +197,8 @@ describe("copia y restauración", () => {
     const { backup_config: originalConfig, ...original } = before;
     expect(restored).toEqual(original);
     expect(restoredConfig).toHaveLength(originalConfig.length);
+    expect(restored.wa_optout).toHaveLength(1);
+    expect((await sql<{ n: number }>("select count(*)::int as n from wa_outbound"))[0].n).toBe(0);
 
     const user = (await userBySession(await login("dra", password)))!;
     expect((await patientHistory(user, patientId)).intact).toBe(true);

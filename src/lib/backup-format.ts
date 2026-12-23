@@ -25,6 +25,7 @@ export const TABLES: { name: string; order: string; batch: number }[] = [
   { name: "reminders", order: "sent_at, id", batch: 500 },
   { name: "follow_ups", order: "sent_at, id", batch: 500 },
   { name: "missed_calls", order: "created_at, id", batch: 500 },
+  { name: "wa_optout", order: "created_at, phone", batch: 500 },
   { name: "visits", order: "seq", batch: 200 },
   { name: "visit_addenda", order: "seq", batch: 200 },
   { name: "tooth_records", order: "seq", batch: 500 },
@@ -43,8 +44,8 @@ export const TABLES: { name: string; order: string; batch: number }[] = [
   { name: "audit_log", order: "seq", batch: 500 },
   { name: "backup_config", order: "clinic_id", batch: 10 },
 ];
-/** No se respaldan: las sesiones abiertas no deben revivir y las migraciones se vuelven a aplicar. */
-export const SKIPPED_TABLES = ["sessions", "schema_migrations"];
+/** No se respaldan: las sesiones abiertas no deben revivir, las migraciones se vuelven a aplicar y una cola de WhatsApp restaurada reenviaría mensajes. */
+export const SKIPPED_TABLES = ["sessions", "schema_migrations", "webauthn_credentials", "webauthn_challenges", "wa_outbound", "wa_inbound"];
 const SERIAL_TABLES = ["visits", "visit_addenda", "tooth_records", "invoices", "audit_log"];
 
 export class BackupError extends Error {}

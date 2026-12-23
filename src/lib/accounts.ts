@@ -6,6 +6,7 @@ import { hashPassword, MIN_PASSWORD, verifyPassword } from "./password";
 export { hashPassword, verifyPassword };
 
 export const SESSION_DAYS = 7;
+export const REMEMBER_DAYS = 30;
 
 export type NewUser = { fullName: string; username: string; password: string };
 
@@ -59,6 +60,7 @@ export function deactivateUser(user: User, id: string) {
     const rows = await query("update users set active=false where id=$1 and clinic_id=$2 and role='asistente' returning id", [id, user.clinicId]);
     if (!rows.length) throw new UserError("Usuario no encontrado.");
     await query("delete from sessions where user_id=$1", [id]);
+    await query("delete from webauthn_credentials where user_id=$1", [id]);
     await audit(query, user, "usuario_desactivado", "user", id);
   });
 }
@@ -91,20 +93,21 @@ async function limited<T>(key: string, failureMessage: string, attempt: () => Pr
   return result;
 }
 
-export async function login(username: string, password: string): Promise<string> {
+export async function login(username: string, password: string, days: number = SESSION_DAYS): Promise<string> {
   const name = username.trim().toLowerCase();
   const userId = await limited(`ingreso:${name}`, "Usuario o contraseña incorrectos.", async () => {
     const rows = await sql<{ id: string; password_hash: string }>("select id, password_hash from users where username=$1 and active", [name]);
     const ok = await verifyPassword(password, rows[0]?.password_hash ?? DUMMY_HASH);
     return rows.length && ok ? rows[0].id : null;
   });
-  return createSession(userId);
+  return createSession(userId, days);
 }
 
-export async function createSession(userId: string): Promise<string> {
+export async function createSession(userId: string, days: number = SESSION_DAYS): Promise<string> {
+  if (!(Number.isInteger(days) && days > 0 && days <= 90)) throw new Error(`Duración de sesión inválida: ${days}`);
   const token = randomBytes(32).toString("base64url");
   await sql("delete from sessions where expires_at < now()");
-  await sql(`insert into sessions (token_hash, user_id, expires_at) values ($1,$2, now() + interval '${SESSION_DAYS} days')`, [sha256(token), userId]);
+  await sql("insert into sessions (token_hash, user_id, expires_at) values ($1,$2, now() + make_interval(days => $3))", [sha256(token), userId, days]);
   return token;
 }
 
@@ -123,7 +126,7 @@ export async function destroySession(token: string) {
 }
 
 /** Las acciones delicadas piden la contraseña otra vez, aunque haya sesión abierta. */
-async function confirmPassword(user: User, password: string) {
+export async function confirmPassword(user: User, password: string) {
   await limited(`confirmar:${user.id}`, "La contraseña actual no es correcta.", async () => {
     const rows = await sql<{ password_hash: string }>("select password_hash from users where id=$1", [user.id]);
     return (await verifyPassword(password, rows[0]?.password_hash ?? DUMMY_HASH)) ? true : null;
@@ -138,6 +141,7 @@ export async function changePassword(user: User, current: string, next: string, 
   await transaction(async (query) => {
     await query("update users set password_hash=$2 where id=$1", [user.id, hash]);
     await query("delete from sessions where user_id=$1 and token_hash<>$2", [user.id, sha256(keepToken)]);
+    await query("delete from webauthn_credentials where user_id=$1", [user.id]);
     await audit(query, user, "contraseña_cambiada", "user", user.id);
   });
 }
@@ -153,6 +157,7 @@ export async function setAssistantPassword(user: User, assistantId: string, next
     );
     if (!rows.length) throw new UserError("Usuario no encontrado.");
     await query("delete from sessions where user_id=$1", [assistantId]);
+    await query("delete from webauthn_credentials where user_id=$1", [assistantId]);
     await audit(query, user, "contraseña_restablecida", "user", assistantId);
     return rows[0].username;
   });
@@ -193,6 +198,7 @@ export async function recoverAccount(username: string, code: string, next: strin
       );
       if (!rows.length) return null;
       await query("delete from sessions where user_id=$1", [rows[0].id]);
+      await query("delete from webauthn_credentials where user_id=$1", [rows[0].id]);
       await audit(query, { id: rows[0].id, clinicId: rows[0].clinic_id } as User, "cuenta_recuperada", "user", rows[0].id);
       return rows[0].id;
     }),

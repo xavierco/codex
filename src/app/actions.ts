@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
-  addAssistant, changePassword, createRecoveryCode, createSession, deactivateUser, destroySession, login, recoverAccount, setAssistantPassword, setupClinic,
+  addAssistant, changePassword, createRecoveryCode, createSession, deactivateUser, destroySession, login, recoverAccount, REMEMBER_DAYS, SESSION_DAYS, setAssistantPassword, setupClinic,
 } from "@/lib/accounts";
 import { changeStatus, createAppointment, reschedule } from "@/lib/appointments";
 import { backupNow, saveBackupConfig } from "@/lib/backup";
@@ -14,6 +14,7 @@ import type { Surface } from "@/lib/odontogram";
 import { createPatient, PatientInput, saveClinicalProfile, updatePatient } from "@/lib/patients";
 import { requireUser, sessionToken, setSessionCookie, takeSessionCookie } from "@/lib/session";
 import type { Status } from "@/lib/statuses";
+import { markReviewed } from "@/lib/whatsapp/review";
 
 export type FormState = { error?: string; ok?: string };
 
@@ -44,9 +45,10 @@ const patientInput = (form: FormData): PatientInput => ({
 });
 
 export async function loginAction(_: FormState, form: FormData): Promise<FormState> {
-  const result = await attempt(() => login(text(form, "username"), text(form, "password")));
+  const days = form.get("remember") === "on" ? REMEMBER_DAYS : SESSION_DAYS;
+  const result = await attempt(() => login(text(form, "username"), text(form, "password"), days));
   if (result.error !== undefined) return result;
-  await setSessionCookie(result.value);
+  await setSessionCookie(result.value, days);
   redirect("/");
 }
 
@@ -250,6 +252,13 @@ export async function recoverAction(_: FormState, form: FormData): Promise<FormS
   if (result.error !== undefined) return result;
   await setSessionCookie(result.value);
   redirect("/ajustes");
+}
+
+export async function markReviewedAction(id: string, _: FormState): Promise<FormState> {
+  const user = await requireUser();
+  const result = await attempt(() => markReviewed(user, id));
+  revalidatePath("/");
+  return result.error !== undefined ? result : {};
 }
 
 export async function assistantPasswordAction(id: string, _: FormState, form: FormData): Promise<FormState> {

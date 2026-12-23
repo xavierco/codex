@@ -24,9 +24,9 @@ export async function requireDentistPage(): Promise<User> {
   return user;
 }
 
-export async function setSessionCookie(token: string) {
+export async function setSessionCookie(token: string, days: number = SESSION_DAYS) {
   const https = (await headers()).get("x-forwarded-proto") === "https";
-  (await cookies()).set(COOKIE, token, { httpOnly: true, sameSite: "lax", secure: https, path: "/", maxAge: SESSION_DAYS * 86_400 });
+  (await cookies()).set(COOKIE, token, { httpOnly: true, sameSite: "lax", secure: https, path: "/", maxAge: days * 86_400 });
 }
 
 export async function takeSessionCookie(): Promise<string | undefined> {

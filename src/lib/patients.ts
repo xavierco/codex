@@ -30,6 +30,7 @@ export function normalizePhone(raw: string): string | null {
   if (/^\+58\d{10}$/.test(text)) return text;
   if (/^58\d{10}$/.test(text)) return `+${text}`;
   if (/^0[24]\d{9}$/.test(text)) return `+58${text.slice(1)}`;
+  if (/^(\+?57)?3\d{9}$/.test(text)) return `+57${text.replace(/^\+?57/, "")}`;
   if (/^\+(?!58)\d{8,15}$/.test(text)) return text;
   return null;
 }

@@ -35,8 +35,8 @@ export default async function MorningPage({ searchParams }: { searchParams: Prom
     const { phone } = contactOf(visit);
     return phone && <a className="button" href={`tel:${phone}`}>Llamar {formatPhone(phone)}</a>;
   };
-  const status = (visit: Visit, next: "Confirmada" | "En sala" | "No asistió", label: string) => (
-    <ActionForm action={statusAction.bind(null, visit.id, next)} submit={label} className="inline" buttonClass="button" />
+  const status = (visit: Visit, next: "Confirmada" | "En camino" | "En sala" | "Cancelada" | "No asistió", label: string, confirm?: string) => (
+    <ActionForm action={statusAction.bind(null, visit.id, next)} submit={label} className="inline" buttonClass={next === "Cancelada" ? "button danger" : "button"} confirm={confirm} />
   );
   const header = (visit: Visit) => (
     <div className="split">
@@ -66,7 +66,7 @@ export default async function MorningPage({ searchParams }: { searchParams: Prom
       </div>
 
       {due.length > 0 && (
-        <section className="stack">
+        <section className="stack list-grid">
           <h2>Por enviar ahora ({due.length})</h2>
           {await Promise.all(
             due.map(async ({ visit, kind }) => (
@@ -84,7 +84,7 @@ export default async function MorningPage({ searchParams }: { searchParams: Prom
       )}
 
       {late.length > 0 && (
-        <section className="stack">
+        <section className="stack list-grid">
           <h2>¿Llegaron?</h2>
           {late.map((visit) => (
             <article className={cardClass(visit)} key={visit.id}>
@@ -99,7 +99,7 @@ export default async function MorningPage({ searchParams }: { searchParams: Prom
         </section>
       )}
 
-      <section className="stack">
+      <section className="stack list-grid">
         <h2>{visits.length} {visits.length === 1 ? "cita" : "citas"}{visits.length ? ` · ${confirmed} confirmadas` : ""}</h2>
         {visits.length === 0 && <p className="empty">No hay citas este día.</p>}
         {await Promise.all(
@@ -113,7 +113,9 @@ export default async function MorningPage({ searchParams }: { searchParams: Prom
               {visit.starts_at > now && (visit.status === "Pendiente" || visit.status === "Confirmada") && (
                 <div className="actions">
                   <Reminder visit={visit} kind={visit.starts_at.getTime() - now.getTime() <= 2 * 3_600_000 ? "2h" : "24h"} data={await messageData(user, visit)} label="Recordar por WhatsApp" />
-                  {visit.status === "Pendiente" && status(visit, "Confirmada", "Confirmar")}
+                  {visit.status === "Pendiente" && status(visit, "Confirmada", "Confirmó")}
+                  {status(visit, "En camino", "En camino")}
+                  {status(visit, "Cancelada", "No viene", `¿Cancelar la cita de ${visit.patient_name}?`)}
                   {visit.status === "Pendiente" && call(visit)}
                   <Link className="button ghost" href={`/citas/${visit.id}`}>Reprogramar</Link>
                 </div>
@@ -124,7 +126,7 @@ export default async function MorningPage({ searchParams }: { searchParams: Prom
       </section>
 
       {missed.length > 0 && (
-        <section className="stack">
+        <section className="stack list-grid">
           <h2>Sin nueva cita</h2>
           {await Promise.all(
             missed.map(async (visit) => (

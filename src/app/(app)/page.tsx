@@ -1,9 +1,11 @@
 import Link from "next/link";
 import AppointmentCard from "@/components/AppointmentCard";
+import ActionForm from "@/components/ActionForm";
 import AutoRefresh from "@/components/AutoRefresh";
 import Avatar from "@/components/Avatar";
 import Icon, { IconName } from "@/components/Icon";
 import WeekStrip, { weekStart } from "@/components/WeekStrip";
+import { markReviewedAction } from "@/app/actions";
 import { hasRecoveryCode } from "@/lib/accounts";
 import { appointmentsOn, busyDays } from "@/lib/appointments";
 import { backupStatus, backupWarning } from "@/lib/backup";
@@ -15,6 +17,13 @@ import { formatPhone } from "@/lib/patients";
 import { requireUser } from "@/lib/session";
 import { BUSY } from "@/lib/statuses";
 import { dateKey, formatDay, formatTime, isDateKey } from "@/lib/time";
+import { type ReviewItem, reviewList } from "@/lib/whatsapp/review";
+
+/** Texto para cada tipo de respuesta de WhatsApp que necesita una persona. */
+const REVIEW_LABEL: Record<string, string> = {
+  no_review: "No podrá ir",
+  reprog_review: "Pidió reprogramar",
+};
 
 const SHORTCUTS: { href: string; label: string; icon: IconName }[] = [
   { href: "/manana", label: "Tu mañana", icon: "sun" },
@@ -41,8 +50,9 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
   const toSend = (await dueReminders(user, now)).filter(({ visit }) => visit.whatsapp_opt_in).length;
 
   // La próxima cita de hoy que todavía no ha terminado.
-  const next = day === today ? appointments.find((a) => ["Pendiente", "Confirmada", "En sala"].includes(a.status) && new Date(a.ends_at) > now) : undefined;
+  const next = day === today ? appointments.find((a) => ["Pendiente", "Confirmada", "En camino", "En sala"].includes(a.status) && new Date(a.ends_at) > now) : undefined;
   const busy = await busyDays(user, weekStart(day), 7);
+  const reviews = await reviewList(user, now);
 
   return (
     <div className="stack">
@@ -92,11 +102,36 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
           <strong>Papeleo:</strong> {alerts.slice(0, 3).join(" ")}{alerts.length > 3 ? ` Y ${alerts.length - 3} más.` : ""} <Link href="/papeleo">Ver</Link>
         </p>
       )}
+      {reviews.length > 0 && (
+        <section className="list-grid" aria-label="Respuestas por revisar">
+          <h2>Respuestas por revisar</h2>
+          {reviews.map((r) => <ReviewCard key={r.id} review={r} />)}
+        </section>
+      )}
       <p>{active.length} {active.length === 1 ? "cita" : "citas"}{pending ? ` · ${pending} sin confirmar` : ""}</p>
       {appointments.length === 0 && <p className="empty">No hay citas este día.</p>}
-      {appointments.map((a) => (
-        <AppointmentCard key={a.id} appointment={a} role={user.role} started={new Date(a.starts_at) <= now} />
-      ))}
+      <div className="cards-grid">
+        {appointments.map((a) => (
+          <AppointmentCard key={a.id} appointment={a} role={user.role} started={new Date(a.starts_at) <= now} />
+        ))}
+      </div>
     </div>
+  );
+}
+
+/** Una respuesta de WhatsApp que pide llamada. Solo datos de cita y paciente, sin texto de los mensajes. */
+function ReviewCard({ review: r }: { review: ReviewItem }) {
+  return (
+    <article className="card">
+      <p>
+        <strong>{r.patient_name ?? "Paciente"}</strong> · {REVIEW_LABEL[r.action] ?? "Respuesta por revisar"}
+        {r.starts_at && <> · cita {formatDay(dateKey(r.starts_at))}, {formatTime(r.starts_at)}</>}
+      </p>
+      <div className="actions">
+        {r.phone && <a className="button grow" href={`tel:${r.phone}`}><Icon name="phone" size={18} /> Llamar</a>}
+        {r.appointment_id && <Link className="button grow" href={`/citas/${r.appointment_id}`}>Ver cita</Link>}
+      </div>
+      <ActionForm action={markReviewedAction.bind(null, r.id)} submit="Listo" buttonClass="button solid" />
+    </article>
   );
 }

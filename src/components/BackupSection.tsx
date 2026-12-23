@@ -3,6 +3,7 @@ import ActionForm from "@/components/ActionForm";
 import { backupStatus, KEEP_DAYS } from "@/lib/backup";
 import type { User } from "@/lib/core";
 import { formatDateTime } from "@/lib/time";
+import PasswordInput from "@/components/PasswordInput";
 
 export default async function BackupSection({ user }: { user: User }) {
   const status = await backupStatus(user);
@@ -38,10 +39,10 @@ export default async function BackupSection({ user }: { user: User }) {
             <input name="folder" defaultValue={status?.folder ?? ""} placeholder="E:\Respaldos" autoCapitalize="none" autoComplete="off" required />
           </label>
           <label>{status ? "Contraseña nueva (vacía: se mantiene la actual)" : "Contraseña del respaldo (mínimo 8)"}
-            <input name="password" type="password" autoComplete="new-password" minLength={8} required={!status} />
+            <PasswordInput name="password" autoComplete="new-password" minLength={8} required={!status} />
           </label>
           <label>Repita la contraseña
-            <input name="password2" type="password" autoComplete="new-password" minLength={8} required={!status} />
+            <PasswordInput name="password2" autoComplete="new-password" minLength={8} required={!status} />
           </label>
           <p className="notice warn">
             Anote esta contraseña fuera de la computadora. Sin ella el respaldo no se puede abrir y nadie puede recuperarla.

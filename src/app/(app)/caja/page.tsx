@@ -56,7 +56,7 @@ export default async function CashPage() {
       </section>
 
       {owing.length > 0 && (
-        <section className="stack">
+        <section className="stack list-grid">
           <h2>Por cobrar · {formatUsd(owing.reduce((t, c) => t + balanceOf(c), 0))}</h2>
           {owing.map((c) => (
             <Link key={c.id} className="card" href={`/caja/cobros/${c.id}`}>
@@ -67,7 +67,7 @@ export default async function CashPage() {
         </section>
       )}
 
-      <section className="stack">
+      <section className="stack list-grid">
         <h2>Cobros del último mes</h2>
         {recent.length === 0 && <p className="empty">Sin cobros.</p>}
         {recent.map((c) => (

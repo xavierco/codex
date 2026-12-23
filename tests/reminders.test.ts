@@ -51,6 +51,11 @@ describe("cuándo toca cada recordatorio", () => {
     expect(reminderDue(visit(1, { status: "Cancelada" }), now)).toBeNull();
   });
 
+  it("En camino no recibe recordatorios", () => {
+    expect(reminderDue(visit(2, { status: "En camino" }), now)).toBeNull();
+    expect(reminderDue(visit(20, { status: "En camino" }), now)).toBeNull();
+  });
+
   it("no manda el de 24 h si la cita se acaba de crear", () => {
     expect(reminderDue(visit(20, { created_at: now }), now)).toBeNull();
     expect(reminderDue(visit(2, { created_at: now }), now)).toBe("2h");

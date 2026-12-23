@@ -9,6 +9,7 @@ import { fiscalData, listServices } from "@/lib/billing";
 import { formatUsd } from "@/lib/money";
 import { getHours, WEEKDAYS } from "@/lib/schedule";
 import { requireUser } from "@/lib/session";
+import PasswordInput from "@/components/PasswordInput";
 
 export default async function SettingsPage() {
   const user = await requireUser();
@@ -88,7 +89,7 @@ export default async function SettingsPage() {
               <details>
                 <summary>Ponerle una contraseña nueva</summary>
                 <ActionForm action={assistantPasswordAction.bind(null, u.id)} submit="Guardar contraseña" resetOnOk>
-                  <label>Contraseña nueva (mínimo 8) <input name="password" type="password" autoComplete="new-password" minLength={8} required /></label>
+                  <label>Contraseña nueva (mínimo 8) <PasswordInput name="password" autoComplete="new-password" minLength={8} required /></label>
                 </ActionForm>
               </details>
             )}
@@ -101,7 +102,7 @@ export default async function SettingsPage() {
         <ActionForm action={addAssistantAction} submit="Crear usuario" resetOnOk>
           <label>Nombre y apellido <input name="full_name" required /></label>
           <label>Usuario <input name="username" autoCapitalize="none" autoComplete="off" required /></label>
-          <label>Contraseña (mínimo 8) <input name="password" type="password" autoComplete="new-password" minLength={8} required /></label>
+          <label>Contraseña (mínimo 8) <PasswordInput name="password" autoComplete="new-password" minLength={8} required /></label>
         </ActionForm>
       </section>
     </div>

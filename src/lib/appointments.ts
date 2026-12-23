@@ -3,6 +3,7 @@ import { Query, sql, transaction } from "./db";
 import { insertPatient, PatientInput } from "./patients";
 import { BUSY, RESCHEDULABLE, Status, TRANSITIONS } from "./statuses";
 import { addDays, caracasInstant, dateKey, formatTime } from "./time";
+import { enqueueCancel } from "./whatsapp/queue";
 
 export type Appointment = {
   id: string;
@@ -82,8 +83,17 @@ async function findOwn(query: Query, user: User, id: string): Promise<Row> {
   return rows[0];
 }
 
-export function changeStatus(user: User, id: string, next: Status, now: Date = new Date()) {
-  return transaction(async (query) => {
+/** Efectos de WhatsApp tras un cambio ya confirmado. Nunca rompe el cambio de estado. */
+async function notifyWhatsapp(id: string, reschedule: boolean): Promise<void> {
+  try {
+    await enqueueCancel(id, { reschedule });
+  } catch {
+    // Ignorado a propósito: la cita ya cambió y no debe revertirse por WhatsApp.
+  }
+}
+
+export async function changeStatus(user: User, id: string, next: Status, now: Date = new Date()): Promise<void> {
+  await transaction(async (query) => {
     await lockAgenda(query, user);
     const current = await findOwn(query, user, id);
     if (!TRANSITIONS[current.status].includes(next)) {
@@ -96,10 +106,11 @@ export function changeStatus(user: User, id: string, next: Status, now: Date = n
     await query("update appointments set status=$2, updated_at=now() where id=$1", [id, next]);
     await audit(query, user, "cita_estado", "appointment", id, `${current.status} → ${next}`);
   });
+  if (next === "Cancelada") await notifyWhatsapp(id, false);
 }
 
-export function reschedule(user: User, id: string, slot: Slot) {
-  return transaction(async (query) => {
+export async function reschedule(user: User, id: string, slot: Slot): Promise<string> {
+  const created = await transaction(async (query) => {
     await lockAgenda(query, user);
     const current = await findOwn(query, user, id);
     if (!RESCHEDULABLE.includes(current.status)) throw new UserError(`Una cita «${current.status}» no se puede reprogramar.`);
@@ -111,6 +122,8 @@ export function reschedule(user: User, id: string, slot: Slot) {
     }
     return insertAppointment(query, user, current.patient_id, slot, id);
   });
+  await notifyWhatsapp(id, true);
+  return created;
 }
 
 export async function appointmentsOn(user: User, day: string): Promise<Appointment[]> {

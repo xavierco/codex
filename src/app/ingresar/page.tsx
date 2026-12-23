@@ -5,6 +5,8 @@ import Brand from "@/components/Brand";
 import { hasUsers } from "@/lib/accounts";
 import { currentUser } from "@/lib/session";
 import { loginAction } from "../actions";
+import PasskeyLogin from "@/components/PasskeyLogin";
+import PasswordInput from "@/components/PasswordInput";
 
 export const dynamic = "force-dynamic";
 
@@ -17,8 +19,10 @@ export default async function LoginPage() {
       <h1>Ingresar</h1>
       <ActionForm action={loginAction} submit="Entrar">
         <label>Usuario <input name="username" autoCapitalize="none" autoComplete="username" required /></label>
-        <label>Contraseña <input name="password" type="password" autoComplete="current-password" required /></label>
+        <label>Contraseña <PasswordInput name="password" autoComplete="current-password" required /></label>
+        <label className="check"><input type="checkbox" name="remember" /> <span>Recordar este equipo por 30 días. Úsalo solo en tu equipo personal.</span></label>
       </ActionForm>
+      <PasskeyLogin />
       <Link href="/recuperar">Olvidé mi contraseña</Link>
     </main>
   );
