@@ -1,4 +1,5 @@
-import { audit, requireDentist, User, UserError } from "./core";
+import { audit, User, UserError } from "./core";
+import { requireAdmin } from "./permisos";
 import { sql, transaction } from "./db";
 import { BUSY } from "./statuses";
 import { addDays, caracasInstant, dateKey, isDateKey, timeKey } from "./time";
@@ -31,16 +32,19 @@ export function isHoliday(day: string): boolean {
   return [-48, -47, -3, -2].some((offset) => addDays(sunday, offset) === day);
 }
 
+/** Igual que al guardar (assertFree): las citas del mismo médico, o todas si hay uno solo. $5 = médico. */
+const DEL_MEDICO = "(a.doctor_id is not distinct from $5::text or not exists (select 1 from doctors d where d.clinic_id=$1 and d.active))";
+
 const STEP_MINUTES = 30;
 const SEARCH_DAYS = 30;
 
-export async function getHours(user: User): Promise<Hours> {
+export async function getHours(user: Pick<User, "clinicId">): Promise<Hours> {
   const [row] = await sql<{ hours: Hours | null }>("select hours from clinics where id=$1", [user.clinicId]);
   return row?.hours ?? DEFAULT_HOURS;
 }
 
 export function saveHours(user: User, input: Hours) {
-  requireDentist(user);
+  requireAdmin(user);
   const days = [...new Set(input.days)].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6).sort();
   const isTime = (value: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
   if (!days.length) throw new UserError("Marque al menos un día de atención.");
@@ -62,13 +66,13 @@ export type FreeSlot = { date: string; time: string; start: Date };
  * Próximos huecos a partir de mañana: como mucho uno antes y otro después del mediodía por día,
  * para que las opciones que se ofrecen sean variadas.
  */
-export async function freeSlots(user: User, minutes: number, count = 6, now: Date = new Date()): Promise<FreeSlot[]> {
+export async function freeSlots(user: Pick<User, "clinicId">, minutes: number, count = 6, now: Date = new Date(), doctorId: string | null = null): Promise<FreeSlot[]> {
   const hours = await getHours(user);
   const first = addDays(dateKey(now), 1);
   const busy = (
     await sql<{ starts_at: Date; ends_at: Date }>(
-      "select starts_at, ends_at from appointments where clinic_id=$1 and status = any($2) and ends_at > $3 and starts_at < $4",
-      [user.clinicId, BUSY, caracasInstant(first, "00:00")!.toISOString(), caracasInstant(addDays(first, SEARCH_DAYS), "00:00")!.toISOString()],
+      `select starts_at, ends_at from appointments a where clinic_id=$1 and status = any($2) and ends_at > $3 and starts_at < $4 and ${DEL_MEDICO}`,
+      [user.clinicId, BUSY, caracasInstant(first, "00:00")!.toISOString(), caracasInstant(addDays(first, SEARCH_DAYS), "00:00")!.toISOString(), doctorId],
     )
   ).map((a) => [new Date(a.starts_at).getTime(), new Date(a.ends_at).getTime()]);
 
@@ -106,15 +110,15 @@ export type DaySchedule = {
 const LOOKUP_STEP_MINUTES = 15;
 
 /** Disponibilidad de un día concreto: horas ocupadas (sin nombres completos) y horas de inicio libres. */
-export async function daySchedule(user: User, date: string, minutes: number, now: Date = new Date(), exceptId?: string): Promise<DaySchedule> {
+export async function daySchedule(user: Pick<User, "clinicId">, date: string, minutes: number, now: Date = new Date(), exceptId?: string, doctorId: string | null = null): Promise<DaySchedule> {
   if (!isDateKey(date)) throw new UserError("La fecha no es válida.");
   if (!Number.isInteger(minutes) || minutes < 10 || minutes > 480) throw new UserError("La duración no es válida.");
   const hours = await getHours(user);
   const rows = (
     await sql<{ id: string; starts_at: Date; ends_at: Date; full_name: string }>(
       `select a.id, a.starts_at, a.ends_at, p.full_name from appointments a join patients p on p.id = a.patient_id
-     where a.clinic_id=$1 and a.status = any($2) and a.starts_at >= $3 and a.starts_at < $4 order by a.starts_at`,
-      [user.clinicId, BUSY, caracasInstant(date, "00:00")!.toISOString(), caracasInstant(addDays(date, 1), "00:00")!.toISOString()],
+     where a.clinic_id=$1 and a.status = any($2) and a.starts_at >= $3 and a.starts_at < $4 and ${DEL_MEDICO} order by a.starts_at`,
+      [user.clinicId, BUSY, caracasInstant(date, "00:00")!.toISOString(), caracasInstant(addDays(date, 1), "00:00")!.toISOString(), doctorId],
     )
   ).filter((r) => r.id !== exceptId);
   const busyRanges = rows.map((r) => [new Date(r.starts_at).getTime(), new Date(r.ends_at).getTime()] as const);

@@ -22,6 +22,7 @@ import { closeDb, sql } from "@/lib/db";
 import { addAttachment, readAttachment, signConsent } from "@/lib/documents";
 import { addAddendum, addToothRecord, addVisit, patientHistory } from "@/lib/history";
 import { createPatient, saveClinicalProfile } from "@/lib/patients";
+import { abrirRevision, anotar, cerrar, guardar, revisiones } from "@/lib/perio-db";
 
 const password = "clave-de-prueba-1";
 const secret = "respaldo-de-prueba-ñ1";
@@ -87,6 +88,7 @@ beforeAll(async () => {
   await setupClinic("Consultorio Test", "J-1", { fullName: "Dra Prueba", username: "dra", password });
   dentist = (await userBySession(await login("dra", password)))!;
   await addAssistant(dentist, { fullName: "Asistente Prueba", username: "asis", password });
+  await sql("update users set must_change=false where username='asis'"); // ya cambió la inicial
   assistant = (await userBySession(await login("asis", password)))!;
 
   patientId = await createPatient(dentist, { full_name: "José Núñez", id_type: "V", id_number: "12345678", birth_date: "1980-01-31" });
@@ -97,6 +99,11 @@ beforeAll(async () => {
   const visitId = await addVisit(dentist, patientId, visit);
   await addAddendum(dentist, visitId, "Aclaratoria");
   await addToothRecord(dentist, patientId, 36, "O", "caries");
+  const perio = await abrirRevision(dentist, patientId);
+  await guardar(dentist, patientId, perio, [["16.v.0.pd", 6], ["16.v.0.gm", 0]]);
+  await cerrar(dentist, patientId, perio, 1);
+  await anotar(dentist, patientId, perio, "Nota «periodontal»");
+  await abrirRevision(dentist, patientId); // y un borrador abierto
   attachmentId = await addAttachment(dentist, patientId, { kind: "radiografia", title: "Rx", fromPatient: true, bytes });
   await signConsent(dentist, patientId, { title: "T", body: "B", signerName: "José", signerId: "V-1", relationship: "paciente", signature: "data:image/png;base64,AAAA" });
   await seedMoney();

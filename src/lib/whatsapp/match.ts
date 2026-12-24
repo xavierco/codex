@@ -1,7 +1,7 @@
 import type { Query } from "@/lib/db";
 import { toWaPhone } from "./phone";
 
-const BUTTON_ID_RE = /^o:([A-Za-z0-9-]{8,64}):(?:confirm|camino|no|reprog|stop)$/;
+const BUTTON_ID_RE = /^o:([A-Za-z0-9-]{8,64}):(?:confirm|camino|cancel|no|reprog|stop)$/;
 const ACTIVE = ["Pendiente", "Confirmada", "En camino"];
 const SENT = ["sent", "delivered", "read"];
 

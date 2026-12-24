@@ -1,4 +1,5 @@
-import { audit, requireDentist, type User, UserError } from "./core";
+import { audit, type User, UserError } from "./core";
+import { requireAdmin } from "./permisos";
 import { sql } from "./db";
 
 export const MAX_LOGO_BYTES = 400 * 1024;
@@ -16,7 +17,7 @@ export function logoSignature(bytes: Uint8Array): LogoMime | null {
 }
 
 export async function saveLogo(user: User, file: { type: string; bytes: Uint8Array }, showName = true): Promise<void> {
-  requireDentist(user);
+  requireAdmin(user);
   const declared = LOGO_MIMES.includes(file.type) ? (file.type as LogoMime) : null;
   if (!declared || file.bytes.length === 0 || file.bytes.length > MAX_LOGO_BYTES || logoSignature(file.bytes) !== declared) {
     throw new UserError(LOGO_MESSAGE);
@@ -31,7 +32,7 @@ export async function saveLogo(user: User, file: { type: string; bytes: Uint8Arr
 
 /** Cambia solo si el nombre del consultorio se muestra junto al logo. */
 export async function setLogoShowName(user: User, show: boolean): Promise<void> {
-  requireDentist(user);
+  requireAdmin(user);
   const rows = await sql<{ clinic_id: string }>(
     "update clinic_logos set show_name = $2 where clinic_id = $1 returning clinic_id",
     [user.clinicId, show],
@@ -41,7 +42,7 @@ export async function setLogoShowName(user: User, show: boolean): Promise<void> 
 }
 
 export async function removeLogo(user: User): Promise<void> {
-  requireDentist(user);
+  requireAdmin(user);
   await sql("delete from clinic_logos where clinic_id = $1", [user.clinicId]);
   await audit(sql, user, "logo_quitado", "clinic_logo", user.clinicId);
 }

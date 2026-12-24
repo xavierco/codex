@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 
 /** Funciona también por http en la red local, donde el portapapeles moderno no existe. */
-export default function CopyButton({ text }: { text: string }) {
+export default function CopyButton({ text, boton = "Copiar datos", etiqueta = "Datos para la factura" }: { text: string; boton?: string; etiqueta?: string }) {
   const area = useRef<HTMLTextAreaElement>(null);
   const [copied, setCopied] = useState(false);
 
@@ -19,8 +19,8 @@ export default function CopyButton({ text }: { text: string }) {
 
   return (
     <div className="stack">
-      <textarea ref={area} readOnly value={text} rows={text.split("\n").length + 1} aria-label="Datos para la factura" />
-      <button type="button" className="button primary" onClick={copy}>{copied ? "Copiado" : "Copiar datos"}</button>
+      <textarea ref={area} readOnly value={text} rows={text.split("\n").length + 1} aria-label={etiqueta} />
+      <button type="button" className="button primary" onClick={copy}>{copied ? "Copiado" : boton}</button>
     </div>
   );
 }

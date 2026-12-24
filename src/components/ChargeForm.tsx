@@ -3,23 +3,30 @@
 import { useState } from "react";
 import type { FormState } from "@/app/actions";
 import ActionForm from "@/components/ActionForm";
+import CampoTasa from "@/components/CampoTasa";
+import MedicoSelect from "@/components/MedicoSelect";
+import type { Medico } from "@/lib/doctors";
 import PaymentFields from "@/components/PaymentFields";
 import { bsFromUsd, formatBs, formatUsd, parseCents, parseRate } from "@/lib/money";
+import type { TasaDia } from "@/lib/rates";
 
 type Props = {
   action: (s: FormState, f: FormData) => Promise<FormState>;
   patientId: string;
   today: string;
-  savedRate: string;
+  tasa: TasaDia;
   services: { id: string; name: string; price_usd_cents: number }[];
   bill: { name: string; id: string; address: string };
+  medicos: Medico[];
+  medico: string | null;
 };
 
 type Line = { key: number; name: string; usd: string };
 
-export default function ChargeForm({ action, patientId, today, savedRate, services, bill }: Props) {
+export default function ChargeForm({ action, patientId, today, tasa, services, bill, medicos, medico }: Props) {
+  const [elegido, setElegido] = useState(medico);
   const [lines, setLines] = useState<Line[]>([{ key: 0, name: "", usd: "" }]);
-  const [rate, setRate] = useState(savedRate);
+  const [rate, setRate] = useState(tasa.valor);
   const usable = rate ? parseRate(rate) : null;
   const total = lines.reduce((sum, l) => sum + (parseCents(l.usd) ?? 0), 0);
   const totalBs = usable ? lines.reduce((sum, l) => sum + bsFromUsd(parseCents(l.usd) ?? 0, usable), 0) : null;
@@ -35,6 +42,7 @@ export default function ChargeForm({ action, patientId, today, savedRate, servic
   return (
     <ActionForm action={action} submit="Guardar cobro">
       <input type="hidden" name="patient_id" value={patientId} />
+      <MedicoSelect key={elegido} opciones={medicos} actual={elegido} onChange={setElegido} />
       {services.length > 0 && (
         <div className="actions" role="group" aria-label="Lista de precios">
           {services.map((s) => (
@@ -53,7 +61,7 @@ export default function ChargeForm({ action, patientId, today, savedRate, servic
       <button type="button" className="button ghost" onClick={() => add()}>+ Otro concepto</button>
       <div className="row">
         <label>Fecha <input type="date" name="date" defaultValue={today} max={today} required /></label>
-        <label>Tasa BCV (Bs. por USD) <input name="rate" inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} required /></label>
+        <CampoTasa inicial={tasa} etiqueta="Tasa BCV (Bs. por USD)" requerido onValor={setRate} />
       </div>
       <p className="total">Total: {formatUsd(total)}{totalBs !== null ? ` · ${formatBs(totalBs)}` : ""}</p>
       <fieldset>

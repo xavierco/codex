@@ -1,11 +1,12 @@
 "use server";
 
-import { requireDentist, UserError } from "@/lib/core";
+import { UserError } from "@/lib/core";
+import { requireAdmin } from "@/lib/permisos";
 import {
   commitImport, ImportCounts, ImportItem, ImportRow, mapRows, MAX_IMPORT_ROWS, parseCsv, parseXlsx, previewImport,
 } from "@/lib/patient-io";
 import type { PatientInput } from "@/lib/patients";
-import { requireUser } from "@/lib/session";
+import { requirePermiso } from "@/lib/guardas";
 
 export type PreviewResult = { items: ImportItem[]; total: number; counts: ImportCounts; rowsJson: string };
 export type PreviewState = { error?: string; preview?: PreviewResult };
@@ -28,9 +29,9 @@ function decodeCsv(bytes: Buffer): string {
 
 /** Paso 1: lee el archivo y devuelve la vista previa. No escribe nada. */
 export async function previewImportAction(_: PreviewState, form: FormData): Promise<PreviewState> {
-  const user = await requireUser();
+  const user = await requirePermiso("previewImportAction");
   try {
-    requireDentist(user);
+    requireAdmin(user);
     const file = form.get("file");
     if (!(file instanceof File) || !file.size) throw new UserError("Seleccione un archivo.");
     if (file.size > MAX_FILE_BYTES) throw new UserError("El archivo pesa más de 2 MB.");
@@ -73,9 +74,9 @@ function parseRows(value: FormDataEntryValue | null): ImportRow[] {
 
 /** Paso 2: vuelve a validar todo en el servidor y luego guarda solo los pacientes nuevos. */
 export async function commitImportAction(_: CommitState, form: FormData): Promise<CommitState> {
-  const user = await requireUser();
+  const user = await requirePermiso("commitImportAction");
   try {
-    requireDentist(user);
+    requireAdmin(user);
     const rows = parseRows(form.get("rows"));
     const { counts } = await commitImport(user, rows);
     return { done: { imported: counts.nuevo, existing: counts.existe, errors: counts.error } };

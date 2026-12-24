@@ -40,12 +40,13 @@ export default function SlotPicker({ ignoreId }: Props) {
       d: campo("date")?.value ?? "",
       h: campo("time")?.value ?? "",
       m: Number(campo("minutes")?.value) || 45,
+      medico: campo("doctor_id")?.value ?? "",
     });
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     let control: AbortController | undefined;
 
-    const pedir = (d: string, m: number) => {
+    const pedir = (d: string, m: number, medico: string) => {
       clearTimeout(timer);
       timer = setTimeout(async () => {
         control?.abort();
@@ -60,6 +61,7 @@ export default function SlotPicker({ ignoreId }: Props) {
         try {
           const params = new URLSearchParams({ fecha: d, min: String(m) });
           if (ignoreId) params.set("ignorar", ignoreId);
+          if (medico) params.set("medico", medico);
           const res = await fetch(`/api/agenda/disponibilidad?${params}`, { credentials: "same-origin", cache: "no-store", signal: mio.signal });
           if (!res.ok) throw new Error(String(res.status));
           setDatos((await res.json()) as Disponibilidad);
@@ -77,18 +79,18 @@ export default function SlotPicker({ ignoreId }: Props) {
 
     const alCambiar = (event: Event) => {
       const origen = event.target as HTMLInputElement | HTMLSelectElement;
-      const { d, h, m } = leer();
+      const { d, h, m, medico } = leer();
       setDia(d);
       setHora(h);
       setMinutos(m);
-      if (origen.name === "date" || origen.name === "minutes") pedir(d, m);
+      if (origen.name === "date" || origen.name === "minutes" || origen.name === "doctor_id") pedir(d, m, medico);
     };
 
-    const { d, h, m } = leer();
+    const { d, h, m, medico } = leer();
     setDia(d);
     setHora(h);
     setMinutos(m);
-    pedir(d, m);
+    pedir(d, m, medico);
 
     form.addEventListener("input", alCambiar);
     form.addEventListener("change", alCambiar);

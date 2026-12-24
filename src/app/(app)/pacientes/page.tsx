@@ -2,10 +2,10 @@ import Link from "next/link";
 import Avatar from "@/components/Avatar";
 import Icon from "@/components/Icon";
 import { formatPhone, searchPatients } from "@/lib/patients";
-import { requireUser } from "@/lib/session";
+import { requirePermiso } from "@/lib/guardas";
 
 export default async function PatientsPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  const user = await requireUser();
+  const user = await requirePermiso("/pacientes");
   const { q = "" } = await searchParams;
   const patients = await searchPatients(user, q);
   return (
@@ -14,13 +14,6 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
         <h1>Pacientes</h1>
         <Link className="button primary" href="/pacientes/nuevo">Nuevo paciente</Link>
       </div>
-      {user.role === "odontologo" && (
-        <div className="actions">
-          <Link className="button" href="/pacientes/importar">Importar</Link>
-          <a className="button" href="/api/pacientes/exportar?formato=excel">Exportar Excel</a>
-          <a className="button" href="/api/pacientes/exportar?formato=csv">Exportar CSV</a>
-        </div>
-      )}
       <form className="row" action="/pacientes">
         <input name="q" defaultValue={q} placeholder="Nombre, cédula o teléfono" aria-label="Buscar paciente" />
         <button className="button narrow">Buscar</button>

@@ -1,5 +1,6 @@
 import { inflateRawSync } from "node:zlib";
-import { audit, requireDentist, User, UserError } from "./core";
+import { audit, User, UserError } from "./core";
+import { requireAdmin } from "./permisos";
 import { Query, sql, transaction } from "./db";
 import { formatPhone, insertPatient, parsePatient, PatientInput } from "./patients";
 import type { Sheet } from "./xlsx";
@@ -33,7 +34,7 @@ function guardFormula(value: string): string {
 }
 
 export async function exportRows(user: User): Promise<string[][]> {
-  requireDentist(user);
+  requireAdmin(user);
   const rows = await sql<{
     full_name: string;
     id_type: string | null;
@@ -67,7 +68,7 @@ export async function exportRows(user: User): Promise<string[][]> {
 
 /** Exporta los pacientes y deja constancia en la auditoría. Solo el odontólogo. */
 export async function exportPatients(user: User): Promise<string[][]> {
-  requireDentist(user);
+  requireAdmin(user);
   const rows = await exportRows(user);
   await transaction((query) => audit(query, user, "exportar_pacientes", "patient", "", String(rows.length)));
   return rows;
@@ -476,14 +477,14 @@ async function analyze(query: Query, user: User, rows: ImportRow[]) {
 }
 
 export async function previewImport(user: User, rows: ImportRow[]): Promise<{ items: ImportItem[]; counts: ImportCounts }> {
-  requireDentist(user);
+  requireAdmin(user);
   if (rows.length > MAX_IMPORT_ROWS) throw new UserError(`El máximo es ${MAX_IMPORT_ROWS} pacientes por archivo.`);
   const { items, counts } = await analyze(sql, user, rows);
   return { items, counts };
 }
 
 export async function commitImport(user: User, rows: ImportRow[]): Promise<{ items: ImportItem[]; counts: ImportCounts }> {
-  requireDentist(user);
+  requireAdmin(user);
   if (rows.length > MAX_IMPORT_ROWS) throw new UserError(`El máximo es ${MAX_IMPORT_ROWS} pacientes por archivo.`);
   return transaction(async (query) => {
     const { items, counts, toInsert } = await analyze(query, user, rows);
@@ -494,4 +495,40 @@ export async function commitImport(user: User, rows: ImportRow[]): Promise<{ ite
     await audit(query, user, "importar_pacientes", "patient", "", String(counts.nuevo));
     return { items, counts };
   });
+}
+
+const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const XLS = "application/vnd.ms-excel";
+
+/**
+ * Excel sin macros para guardar en la historia, reconocido por su contenido y nunca por el nombre. No se lee ningún
+ * dato de sus hojas. Devuelve el tipo, o null si es otra cosa, trae macros o no se puede comprobar.
+ */
+export function detectExcel(bytes: Uint8Array): string | null {
+  const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (buf.length < 8) return null;
+  if (buf.readUInt32BE(0) === 0xd0cf11e0 && buf.readUInt32BE(4) === 0xa1b11ae1) {
+    // .xls: su directorio interno (entradas de 128 bytes) tiene el libro, y ningún proyecto de macros.
+    let libro = false;
+    for (let p = 512; p + 128 <= buf.length; p += 128) {
+      const largo = buf.readUInt16LE(p + 64);
+      if (largo < 2 || largo > 64 || largo % 2) continue;
+      const nombre = buf.toString("utf16le", p, p + largo - 2);
+      const tipo = buf[p + 66]; // 1 carpeta, 2 contenido
+      if ((tipo === 1 && /VBA/i.test(nombre)) || (tipo === 2 && (nombre === "WordDocument" || nombre === "PowerPoint Document"))) return null;
+      if (tipo === 2 && (nombre === "Workbook" || nombre === "Book")) libro = true;
+    }
+    return libro ? XLS : null;
+  }
+  if (buf.readUInt32LE(0) !== 0x04034b50) return null;
+  try {
+    const partes = readCentralDirectory(buf);
+    const tipos = partes.find((e) => e.name === "[Content_Types].xml");
+    if (!tipos || !partes.some((e) => e.name === "xl/workbook.xml") || partes.some((e) => /vbaProject|macrosheets/i.test(e.name))) return null;
+    const xml = readEntry(buf, tipos).toString("utf8");
+    return xml.includes("spreadsheetml.sheet.main+xml") && !/macroEnabled|vbaProject/i.test(xml) ? XLSX : null;
+  } catch (error) {
+    if (error instanceof UserError) return null;
+    throw error;
+  }
 }

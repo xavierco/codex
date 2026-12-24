@@ -52,6 +52,6 @@ describe("buscarRespuesta", () => {
     const r = buscarRespuesta("el gato vuela sobre la luna morada");
     expect(r.confianza).toBe("baja");
     expect(r.ids).toEqual([]);
-    expect(r.respuesta).toContain("Hablar con una persona");
+    expect(r.respuesta).toContain("No tengo una respuesta clara");
   });
 });

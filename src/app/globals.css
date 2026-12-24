@@ -55,6 +55,7 @@ svg { flex: none; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
 .row > * { flex: 1 1 140px; min-width: 0; }
 .row > .narrow { flex: 0 1 110px; }
+.row > .narrow select { padding-left: 10px; padding-right: 4px; } /* «Sin trato» entero a 360px */
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .inline { display: contents; }
 .muted { color: var(--muted); }
@@ -78,6 +79,9 @@ svg { flex: none; }
 .nav a i { display: grid; place-items: center; width: 46px; height: 30px; border-radius: 999px; transition: background .15s; }
 .nav a.active { color: var(--brand-dark); }
 .nav a.active i { background: var(--brand-soft); }
+/* En el teléfono cada opción ocupa según su texto: con seis, «Pacientes» no cabe en un sexto de 360 px. */
+@media (max-width: 699px) { .nav a { flex: 1 1 auto; min-width: 44px; } }
+@media (max-width: 345px) { .nav { padding-left: 2px; padding-right: 2px; } .nav a { font-size: .66rem; } }
 @media (min-width: 700px) {
   html { scroll-padding: 90px 0 0; }
   body { padding-bottom: 24px; }
@@ -417,11 +421,17 @@ dd { margin: 0; white-space: pre-wrap; }
 .hero .button.solid { background: #fff; color: var(--brand-dark); }
 .hero p.when { display: flex; align-items: center; gap: 8px; background: rgba(255, 255, 255, .14); border-radius: 14px; padding: 9px 12px; font-size: .9rem; }
 .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 4px; border-radius: 16px; background: var(--card); box-shadow: var(--shadow); text-decoration: none; color: var(--ink); font-size: .74rem; font-weight: 600; text-align: center; line-height: 1.2; }
-.tile i { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px; background: var(--brand-soft); color: var(--brand); }
+.tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 9px 4px; border-radius: 16px; background: var(--card); box-shadow: var(--shadow); text-decoration: none; color: var(--ink); font-size: .74rem; font-weight: 600; text-align: center; line-height: 1.2; }
+/* Los cuatro accesos de la agenda, cada uno con su tono suave (solo ellos; el resto sigue en el azul único). */
+.tile i { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 15px; background: var(--tile-soft); color: var(--tile-ink); }
+.tile svg { fill: currentColor; fill-opacity: .22; }
+.tile[data-tono="ambar"] { --tile-soft: #ffe9cc; --tile-ink: #a35300; }
+.tile[data-tono="violeta"] { --tile-soft: #ebe1fb; --tile-ink: #6236b8; }
+.tile[data-tono="verde"] { --tile-soft: #d6f1e1; --tile-ink: #17794a; }
+.tile[data-tono="azul"] { --tile-soft: #dbe7ff; --tile-ink: var(--brand-dark); }
 @media (min-width: 1024px) {
   .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-  .tile { padding: 14px 8px; }
+  .tile { padding: 11px 8px; }
 }
 
 .notice { border-radius: 14px; padding: 11px 14px; font-size: .92rem; overflow-wrap: anywhere; }
@@ -435,6 +445,8 @@ dd { margin: 0; white-space: pre-wrap; }
 .tabs a.active { background: var(--gradient); color: #fff; }
 .tabs { scrollbar-width: none; flex: none; }
 @media (max-width: 430px) { .tabs a { padding: 9px 7px; font-size: .82rem; } }
+/* Con «Periodontograma» ya no caben en una fila: en el teléfono pasan a dos, sin esconder ninguna. */
+@media (max-width: 599px) { .tabs { flex-wrap: wrap; border-radius: 22px; } }
 
 /* Odontograma */
 .arch { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
@@ -483,7 +495,7 @@ tfoot td { font-weight: 700; }
 .support-fab { position: fixed; right: 16px; bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 40; display: inline-flex; align-items: center; gap: 8px; height: 48px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--gradient); color: #fff; font: inherit; font-size: .95rem; font-weight: 700; box-shadow: 0 8px 20px rgba(47, 110, 240, .35); cursor: pointer; transition: transform .15s, filter .15s; }
 .support-fab:hover { filter: brightness(.97); }
 .support-fab:active { transform: scale(.97); }
-.support-panel { position: fixed; right: 16px; bottom: calc(156px + env(safe-area-inset-bottom)); z-index: 41; width: min(380px, calc(100vw - 24px)); max-height: 70vh; display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--card); color: var(--ink); border-radius: 20px; box-shadow: var(--shadow), 0 16px 40px rgba(16, 42, 67, .18); animation: support-entra .18s ease-out; }
+.support-panel { position: fixed; right: 16px; bottom: calc(156px + env(safe-area-inset-bottom)); z-index: 41; width: min(380px, calc(100vw - 24px)); max-height: 70vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--card); color: var(--ink); border-radius: 20px; box-shadow: var(--shadow), 0 16px 40px rgba(16, 42, 67, .18); animation: support-entra .18s ease-out; }
 .support-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .support-head h2 { font-size: 1.05rem; }
 .support-aviso { font-size: .84rem; }
@@ -491,22 +503,49 @@ tfoot td { font-weight: 700; }
 .support-item { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .support-item:has(.support-msg.usuario) { align-items: flex-end; }
 .support-msg { max-width: 85%; padding: 9px 13px; border-radius: 16px; font-size: .93rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.support-corte { display: flex; align-items: center; gap: 8px; font-size: .76rem; color: var(--muted); }
+.support-corte::before, .support-corte::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.support-msg p, .support-msg ol { margin: 0; }
+.support-msg > :is(p, ol) + :is(p, ol) { margin-top: 8px; }
+.support-msg ol { list-style: decimal; padding-left: 20px; }
+.support-msg li + li { margin-top: 8px; }
 .support-msg.usuario { background: var(--brand); color: #fff; border-bottom-right-radius: 6px; }
-.support-msg.ayuda { background: var(--brand-soft); color: var(--ink); border-bottom-left-radius: 6px; }
-.support-sugerir { min-height: 36px; font-size: .85rem; }
+.support-msg.ayuda, .support-msg.equipo { background: var(--brand-soft); color: var(--ink); border-bottom-left-radius: 6px; }
 .support-status { margin: 0; font-size: .85rem; color: var(--muted); }
 .support-form { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
 .support-form textarea { min-height: 44px; }
 .support-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .support-foot .button { min-height: 40px; }
+.support-foot .primary { margin-left: auto; }
 @keyframes support-entra { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (min-width: 1024px) {
   .support-fab { right: 24px; bottom: 24px; }
   .support-panel { right: 24px; bottom: 88px; }
 }
 @media (max-width: 699px) {
-  .support-panel { right: 12px; left: 12px; width: auto; max-height: 70vh; }
+  .support-panel { right: 12px; left: 12px; width: auto; bottom: calc(84px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 108px - env(safe-area-inset-bottom)); }
 }
+.campo-clave { display: flex; flex-direction: column; gap: 3px; }
+.aviso-campo { min-height: 1.25em; font-size: .8rem; font-weight: 600; }
+.aviso-campo.mal { color: var(--danger); }
+.telefono { display: flex; gap: 8px; }
+.telefono select { width: auto; flex: none; }
+.telefono input { min-width: 0; }
+.aviso-campo.bien { color: var(--ok); }
+input[aria-invalid="true"] { border-color: var(--danger); }
+.pista { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: left; }
+
+/* Ayuda sin sesión (ingreso): en el flujo de la página, para no tapar el formulario. */
+.support-publico { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.support-publico .support-fab, .support-publico .support-panel { position: static; }
+.support-publico .support-panel { width: 100%; max-height: none; text-align: left; }
+.support-publico .support-form { background: none; box-shadow: none; border-radius: 0; padding: 10px 0 0; }
+.support-badge { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--danger); color: #fff; font-size: .78rem; font-weight: 700; }
+.support-nuevo { position: fixed; right: 16px; bottom: calc(150px + env(safe-area-inset-bottom)); z-index: 40; min-height: 40px; padding: 8px 14px; border: 2px solid var(--ok); border-radius: 14px; background: var(--card); color: var(--ink); font-weight: 600; box-shadow: var(--shadow); cursor: pointer; }
+@media (min-width: 1024px) { .support-nuevo { right: 24px; bottom: 84px; } }
+@media print { .support-nuevo { display: none !important; } }
+.support-estado { margin: 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; font-size: .84rem; flex: none; }
+.support-fab[hidden] { display: none; } /* con el panel abierto no tapa su pie */
 @media print { .support-fab, .support-panel { display: none !important; } }
 @media (prefers-reduced-motion: reduce) {
   .support-fab, .support-fab:active, .support-panel { transition: none; animation: none; transform: none; }
@@ -557,3 +596,241 @@ tfoot td { font-weight: 700; }
   html[data-theme="crema"] .side .side-brand.con-logo .brand-clinic.principal { grid-column: auto; grid-row: auto; font-size: 1.3rem; line-height: 1.2; text-align: left; }
   .side .side-brand.con-logo .brand-clinic.principal { font-size: 1.3rem; line-height: 1.2; }
 }
+.llamar-nota:not(:empty) { flex-basis: 100%; }
+.llamar-nota:empty { position: absolute; }
+.row:has(> .campo-tasa) { align-items: flex-start; }
+.actions > .button.grow { min-width: max-content; }
+/* Historia en papel */
+.hojas { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.hojas li { display: flex; flex-direction: column; gap: 6px; }
+.hojas img, .hojas .pdf { width: 100%; height: 190px; object-fit: contain; background: var(--bg); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+/* Controles de cada hoja: botones de 44 px en dos filas (↑ ↓ Girar / Repetir Borrar). */
+.hoja-botones { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.hojas .hoja-botones .button { grid-column: span 2; min-height: 44px; min-width: 0; padding: 4px 2px; font-size: .8rem; border-radius: 12px; border-color: var(--line); background: var(--card); color: var(--ink); }
+.hojas .hoja-botones .button:nth-last-child(-n + 2) { grid-column: span 3; }
+.hoja { overflow: auto; max-height: 80vh; border-radius: 12px; background: var(--card); }
+.hoja button { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; cursor: zoom-in; }
+.hoja button[aria-pressed="true"] { cursor: zoom-out; }
+.hoja img { display: block; width: 100%; max-width: none; }
+/* Aviso de versión nueva */
+.version-nueva { position: fixed; z-index: 80; left: 12px; right: 12px; top: 10px; max-width: 520px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--card); box-shadow: var(--shadow); border: 1px solid var(--line); border-radius: 14px; padding: 8px 8px 8px 14px; font-size: .9rem; font-weight: 600; }
+@media print { .version-nueva { display: none; } }
+
+/* Periodontograma (colores de la app; diseño aprobado por Xavier). */
+.perio { --ambar: #ffdf94; --ambar-tinta: #5c3a00; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.perio h2 { font-size: 1rem; margin: 0; } .perio p { margin: 0; }
+.perio button:not(.button) { font: inherit; font-weight: 600; font-size: .88rem; min-height: 44px; min-width: 44px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; padding: 4px 12px; touch-action: manipulation; }
+.perio button:not(.button):disabled { opacity: .4; cursor: default; }
+.perio button:not(.button)[aria-pressed="true"] { background: var(--brand-dark); border-color: var(--brand-dark); color: #fff; }
+.perio button:focus-visible, .perio [tabindex]:focus-visible { outline: 3px solid var(--brand-dark); outline-offset: 2px; }
+.perio-prueba { font-size: .76rem; color: var(--muted); margin: 0; }
+.perio-cabeza { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.perio-cabeza > div { flex: 1 1 120px; min-width: 0; }
+.perio-cabeza h1 { font-size: 1.05rem; margin: 0; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.perio-estado { font-size: .76rem; color: var(--muted); }
+.perio-estado.mal { color: var(--danger); font-weight: 700; }
+.perio-volver { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 999px; background: var(--card); box-shadow: var(--shadow); color: var(--ink); font-size: 1.4rem; text-decoration: none; }
+.perio-cabeza nav { flex: 1 0 100%; display: flex; gap: 4px; background: var(--card); border-radius: 999px; box-shadow: var(--shadow); padding: 3px; }
+.perio-cabeza nav button:not(.button) { flex: 1; border: 0; }
+.perio-registro { display: flex; flex-direction: column; gap: 8px; }
+.perio-resumen { order: 6; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.perio-resumen > div { background: var(--card); border-radius: 14px; box-shadow: var(--shadow); padding: 6px 10px; display: flex; flex-direction: column; min-width: 0; }
+.perio-resumen strong { font-size: 1.15rem; line-height: 1.2; }
+.perio-resumen span { font-size: .72rem; color: var(--muted); font-weight: 600; }
+.perio-nota { order: 7; } .perio-leyenda { order: 8; } .perio-fin { order: 9; }
+.perio-tira { display: grid; grid-template-columns: repeat(16, 44px); gap: 2px; overflow-x: auto; padding: 2px; scrollbar-width: none; }
+.perio .perio-tira button:not(.button) { min-width: 0; min-height: 40px; width: 44px; padding: 0; border-radius: 12px; font-size: .85rem; position: relative; }
+.perio .perio-tira button.miss { color: var(--muted); text-decoration: line-through; border-style: dashed; background: transparent; }
+.perio-tira button.done::after { content: ""; position: absolute; left: 14px; right: 14px; bottom: 4px; height: 3px; border-radius: 2px; background: var(--brand); }
+.perio-tira button.deep::before { content: "●"; position: absolute; top: -1px; right: 4px; font-size: 9px; color: var(--danger); }
+.perio .perio-tira button[aria-current="true"] { background: var(--brand-dark); color: #fff; border-color: var(--brand-dark); }
+.perio-zonas { display: flex; flex-wrap: wrap; gap: 4px; }
+.perio .perio-zonas button:not(.button) { flex: 1 1 auto; padding: 2px 8px; }
+.perio-caja { padding: 8px; }
+.perio-grafico { display: block; width: 100%; height: auto; margin: 0 auto; user-select: none; }
+.perio-grafico text { font-family: inherit; }
+.perio-grafico .hit { fill: transparent; cursor: pointer; }
+.perio-grafico .num { cursor: pointer; }
+.perio-leyenda { display: flex; flex-direction: row; flex-wrap: wrap; gap: 4px 14px; font-size: .78rem; align-items: center; padding: 10px 12px; }
+.perio-leyenda p { flex-basis: 100%; }
+.perio-leyenda span { display: inline-flex; align-items: center; gap: 5px; }
+.perio-leyenda .k4, .perio-leyenda .k6 { display: inline-grid; place-items: center; width: 20px; height: 20px; font-weight: 700; font-style: normal; font-size: .75rem; }
+.perio-leyenda .k4 { background: var(--ambar); color: var(--ambar-tinta); border: 1.5px solid var(--ambar-tinta); border-radius: 4px; }
+.perio-leyenda .k6 { background: var(--danger); color: #fff; border-radius: 50%; }
+.perio .sangra { color: #b92d22; } .perio .supura { color: #8a5a00; } .perio .placa { color: #1d4ba8; }
+.perio-panel { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.perio-diente { display: flex; flex-direction: column; gap: 4px; padding: 8px; }
+.perio-titulo { display: flex; align-items: center; gap: 6px; }
+.perio-titulo > div { flex: 1; text-align: center; min-width: 0; line-height: 1.2; }
+.perio .perio-titulo button:not(.button) { font-size: 1.3rem; padding: 0; }
+.perio-caras { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.perio-caras p { text-align: center; font-size: .75rem; font-weight: 700; color: var(--muted); }
+.perio-dibujo svg { display: block; width: 100%; height: 56px; }
+.perio-sitios { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
+.perio .perio-sitio:not(.button) { min-width: 0; min-height: 62px; border-radius: 12px; padding: 2px 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; }
+.perio-sitio small { font-size: .66rem; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.perio-sitio small.estimado { font-style: italic; font-weight: 500; }
+.perio-sitio b { font-size: 1.15rem; min-width: 26px; height: 24px; display: grid; place-items: center; }
+.perio-sitio b.s1 { background: var(--ambar); color: var(--ambar-tinta); border: 1.5px solid var(--ambar-tinta); border-radius: 5px; }
+.perio-sitio b.s2 { background: var(--danger); color: #fff; border-radius: 13px; }
+.perio-sitio i { font-style: normal; font-size: .66rem; }
+.perio .perio-sitio[aria-pressed="true"]:not(.button) { background: var(--brand-soft); color: var(--ink); border: 2px solid var(--brand-dark); box-shadow: 0 0 0 2px var(--brand-dark); }
+.perio-opciones { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
+.perio .perio-opciones button:not(.button) { padding: 2px 10px; font-size: .78rem; }
+.perio-teclado { background: var(--card); box-shadow: var(--shadow); border-radius: var(--radius); padding: 6px 8px; display: flex; flex-direction: column; gap: 5px; justify-content: center; }
+.perio-aviso { font-size: .75rem; text-align: center; color: var(--muted); min-height: 2.1em; line-height: 1.05; display: flex; align-items: center; justify-content: center; }
+.perio-modos { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.perio .perio-modos button:not(.button) { border-radius: 12px; padding: 0; font-size: .74rem; min-width: 0; line-height: 1.15; }
+.perio .perio-modos button.marca { border-width: 2px; }
+.perio .solo-movil { display: none; }
+.perio-teclas, .perio-teclas .fila { display: grid; gap: 5px; }
+.perio-teclas .fila { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.perio .perio-teclas button:not(.button) { border-radius: 14px; font-size: 1.35rem; background: #f8fafd; min-width: 0; }
+.perio .perio-teclas button.aux:not(.button) { padding: 0; font-size: .8rem; background: var(--brand-soft); color: var(--brand-dark); }
+.perio .perio-teclas button.aux[aria-pressed="true"] { background: var(--brand-dark); color: #fff; }
+.perio-opciones.en-teclado { display: none; }
+.perio-atajos { display: none; font-size: .72rem; color: var(--muted); text-align: center; }
+.perio-comparar table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.perio-comparar td:not(:first-child), .perio-comparar th:not(:first-child) { text-align: right; }
+.perio .mejor { color: var(--ok); font-weight: 700; } .perio .peor { color: var(--danger); font-weight: 700; }
+.perio-dos { display: grid; gap: 8px; }
+.perio-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.perio .perio-chips button:not(.button) { font-size: .8rem; border-radius: 12px; }
+.perio-hoja { background: #fff; padding: 10px; border-radius: var(--radius); box-shadow: var(--shadow); margin-top: 8px; }
+.perio-hoja .meta { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: .8rem; margin: 4px 0; }
+.perio-hoja .perio-leyenda { box-shadow: none; padding: 4px 0; }
+
+@media (max-width: 699px) {
+  /* Registrando en el teléfono: el teclado va fijo abajo y la barra de la app se aparta. */
+  body:has(.perio:not(.cerrada) .perio-registro) .nav, body:has(.perio) .topbar, body:has(.perio) .support-fab { display: none; }
+  .perio:not(.cerrada) .perio-registro { padding-bottom: 300px; }
+  .perio-caja, .perio-zonas { display: none; }
+  .perio-teclado { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; border-radius: 20px 20px 0 0; box-shadow: 0 -6px 24px rgba(16, 42, 67, .14); padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
+  .perio-diente .perio-opciones { display: none; }
+  .perio.cerrada .perio-diente .perio-opciones { display: flex; }
+  .perio .solo-movil { display: block; }
+  .perio-modos { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; }
+  .perio .perio-modos button:not(.button) { font-size: .68rem; }
+  /* Las opciones del diente salen en el lugar de los números: el teclado nunca las tapa. */
+  .perio-opciones.en-teclado { display: flex; align-content: center; min-height: 191px; }
+  .perio-teclas.oculto { display: none; }
+}
+@media (min-width: 700px) {
+  .perio-cabeza nav { flex: 0 1 420px; margin-left: auto; }
+  .perio-resumen { order: 0; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .perio-nota { order: 0; }
+  .perio-tira { display: none; }
+  .perio-leyenda { order: 0; }
+  .perio-dos { grid-template-columns: 1fr 1fr; }
+}
+@media (min-width: 700px) and (max-width: 1299px) {
+  /* El panel queda abajo, a la vista; con fondo propio para que no asome el texto de debajo entre sus dos tarjetas. */
+  .perio:not(.cerrada) .perio-panel { position: sticky; bottom: 0; z-index: 15; flex-direction: row; align-items: stretch; background: var(--bg); padding: 8px 0; box-shadow: 0 -8px 12px -8px rgba(16, 42, 67, .18); }
+  .perio-diente { flex: 1.25; min-width: 0; }
+  .perio-teclado { flex: 1; min-width: 0; }
+  .perio-grafico { max-height: 58vh; }
+}
+@media (min-width: 700px) and (max-width: 1023px) { body:has(.perio) .support-fab { display: none; } }
+@media (min-width: 1300px) {
+  main.page:has(.perio) { max-width: 1500px; padding-left: 20px; padding-right: 20px; }
+  body:has(.perio) .support-fab { display: none; }
+  .perio-registro { display: grid; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: auto auto auto auto 1fr; align-items: start; column-gap: 14px; }
+  .perio-resumen, .perio-nota { grid-column: 1 / -1; }
+  .perio-resumen > div { flex-direction: row; align-items: baseline; gap: 8px; }
+  .perio-caja { grid-column: 1; grid-row: 3; }
+  .perio-leyenda { grid-column: 1; grid-row: 4; }
+  .perio-fin { grid-column: 1; grid-row: 5; }
+  .perio-panel { grid-column: 2; grid-row: 3 / 6; position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow-y: auto; }
+  .perio-dibujo svg { height: 72px; }
+  .perio-atajos { display: block; }
+}
+@page periodontograma { size: A4 landscape; margin: 7mm; }
+@media print {
+  .perio-imprimir { page: periodontograma; }
+  body:has(.perio) .site-footer, .perio-prueba.no-print { display: none !important; }
+  .perio-hoja { box-shadow: none; padding: 0; margin: 0; border-radius: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .perio-hoja h2 { font-size: 12pt; }
+  .perio-hoja .perio-grafico { width: 100%; height: 76mm; break-inside: avoid; }
+  .perio-hoja .perio-leyenda, .perio-hoja .perio-leyenda p, .perio-hoja .meta { font-size: 7.5pt; }
+}
+
+/* Varios médicos: color fijo por orden de alta (el nombre va siempre al lado). */
+.punto { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; background: var(--medico, #2457d6); }
+[data-medico="1"] { --medico: #17794a; }
+[data-medico="2"] { --medico: #a35300; }
+[data-medico="3"] { --medico: #6236b8; }
+[data-medico="4"] { --medico: #b3261e; }
+[data-medico="5"] { --medico: #0b7285; }
+.button.chip.selected .punto { box-shadow: 0 0 0 2px #fff; }
+.solo-print { display: none; }
+@media print {
+  .solo-print { display: block; }
+  .cobro form, .cobro details, .cobro button { display: none !important; }
+}
+/* Accesos de la Agenda en teléfono: que «Seguimiento» quepa sin partirse. */
+@media (max-width: 480px) {
+  .tiles { gap: 6px; }
+  .tile { padding-inline: 1px; font-size: .68rem; }
+}
+
+/* Usuarios: en computadora va en el menú lateral; antes de 1024px se abre desde arriba en Ajustes. */
+.card.acceso-usuarios { flex-direction: row; align-items: center; gap: 14px; font-size: 1.05rem; }
+.acceso-usuarios i { display: grid; place-items: center; flex: 0 0 auto; width: 52px; height: 52px; border-radius: 16px; background: var(--brand-soft); color: var(--brand-dark); }
+@media (max-width: 1023px) { .nav a.lateral { display: none; } }
+@media (min-width: 1024px) { .nav a.movil { display: none !important; } } /* gana al tema, que pone display: flex */
+@media (min-width: 1024px) { .card.acceso-usuarios { display: none; } }
+
+/* Historia en papel: recuadro donde se sueltan archivos, y nombres largos de los Excel. */
+.hojas .pdf { flex-direction: column; gap: 6px; }
+.adjunto { overflow-wrap: anywhere; }
+span.adjunto svg { vertical-align: middle; }
+.card.soltando { outline: 3px dashed var(--brand-dark); outline-offset: -8px; }
+
+/* «Llamar»: solo en teléfono (táctil sin ratón). En computadora el número se ve como texto. */
+.solo-tactil.solo-tactil { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .solo-tactil.solo-tactil { display: inline-flex; align-items: center; justify-content: center; }
+  .solo-raton { display: none; }
+}
+
+/* Tarjeta de cita: botones en columnas iguales (a 360px caben seis en dos filas) y lo demás en «Más». */
+.cita-botones { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+.cita-botones .button { min-width: 0; padding: 4px 2px; font-size: .78rem; line-height: 1.15; text-align: center; border-radius: 14px; }
+.cita-botones > :not(.button), .cita-botones .notice { grid-column: 1 / -1; }
+.cita .person { flex-wrap: wrap; }
+.repetir { color: var(--brand-dark); font-weight: 700; display: inline-block; padding: 6px 4px; }
+.cab { position: relative; display: flex; align-items: center; gap: 6px; }
+.cab .badge { align-self: center; }
+.mas > summary { list-style: none; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin: -8px -6px -8px 0; padding: 0 8px; border-radius: 999px; color: var(--muted); font-size: .8rem; white-space: nowrap; }
+.mas > summary::-webkit-details-marker { display: none; }
+.mas > div { position: absolute; right: 0; top: calc(100% + 10px); z-index: 50; width: 230px; display: flex; flex-direction: column; gap: 8px; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 10px 28px rgba(16, 42, 67, .18); }
+.card.cita:has(.mas[open]) { opacity: 1; }
+
+/* Filas con error debajo del campo: se alinean arriba para que un aviso no desplace al vecino. */
+.row:has(> .campo-clave) { align-items: flex-start; }
+.row > .campo-clave.narrow { flex: 0 1 110px; }
+.row > .campo-clave.narrow select { padding-left: 10px; padding-right: 4px; }
+
+/* CHAT DE AYUDA con sesión. Desde 1100px, abierto se acopla a la derecha y el contenido se estrecha: no tapa nada. */
+@media (min-width: 1100px) {
+  .shell:has(> .support-panel) { --chat: clamp(320px, 27vw, 400px); padding-right: calc(var(--chat) + 12px); }
+  .shell > .support-panel { top: 12px; bottom: 12px; right: 12px; width: var(--chat); max-height: none; }
+  .support-barra { display: none; }
+}
+@media (min-width: 1100px) and (max-width: 1439px) {
+  .shell:has(> .support-panel) :is(.cards-grid, .list-grid) { grid-template-columns: minmax(0, 1fr); }
+}
+/* Por debajo, plegado en una barra delgada con un paso, encima del menú. La página deja sitio para que no tape «Guardar». */
+.support-barra { position: fixed; left: 8px; right: 8px; bottom: calc(82px + env(safe-area-inset-bottom)); z-index: 39; display: flex; align-items: center; gap: 2px; max-width: 560px; margin: 0 auto; padding: 3px; background: var(--card); border: 2px solid var(--brand); border-radius: 16px; box-shadow: 0 8px 20px rgba(16, 42, 67, .18); }
+.support-barra[hidden] { display: none; }
+.support-barra button { min-width: 44px; min-height: 46px; border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer; border-radius: 12px; }
+.support-barra > button:not(.support-barra-texto) { font-size: 1.5rem; color: var(--brand-dark); }
+.support-barra button:disabled { opacity: .3; cursor: default; }
+.support-barra .support-barra-texto { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 0 4px; text-align: left; font-size: .84rem; line-height: 1.3; }
+.support-barra-texto > span:first-child { flex: 1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.shell:has(> .support-barra) > .page { padding-bottom: 84px; }
+html:has(.support-barra) { scroll-padding-bottom: 170px; }
+.shell:has(.perio:not(.cerrada)) > .support-barra { display: none; } /* ahí abajo va el teclado del periodontograma */
+@media (min-width: 700px) { .support-barra { bottom: 12px; } }
+@media (min-width: 1024px) { .support-barra { left: 260px; } }
+@media print { .support-barra { display: none !important; } }

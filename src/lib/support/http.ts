@@ -29,8 +29,15 @@ export async function leerJson(req: Request): Promise<{ ok: true; value: Record<
   }
   const declared = req.headers.get("content-length");
   if (declared !== null && Number(declared) > MAX_CUERPO) return { ok: false, res: error("Mensaje demasiado grande.") };
-  const raw = Buffer.from(await req.arrayBuffer());
-  if (raw.byteLength > MAX_CUERPO) return { ok: false, res: error("Mensaje demasiado grande.") };
+  // Se corta al pasar el tope, sin cargar el resto en memoria (hay una ruta sin sesión).
+  const partes: Uint8Array[] = [];
+  let total = 0;
+  for await (const parte of (req.body ?? []) as unknown as AsyncIterable<Uint8Array>) {
+    total += parte.byteLength;
+    if (total > MAX_CUERPO) return { ok: false, res: error("Mensaje demasiado grande.") };
+    partes.push(parte);
+  }
+  const raw = Buffer.concat(partes);
   let value: unknown;
   try {
     value = JSON.parse(raw.toString("utf8"));

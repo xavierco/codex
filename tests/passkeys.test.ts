@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { darClaveTemporal } from "@/lib/email-reset";
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import {
   addAssistant,
@@ -7,7 +8,7 @@ import {
   deactivateUser,
   insertUser,
   recoverAccount,
-  setAssistantPassword,
+ 
   setupClinic,
   userBySession,
 } from "@/lib/accounts";
@@ -90,7 +91,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   process.env.APP_ORIGIN = ORIGIN;
-  delete process.env.PASSKEYS;
+  process.env.PASSKEYS = "on";
   Object.assign(swa.state, { regId: "cred1", regVerified: true, regThrows: false, authCounter: 1, authVerified: true, authThrows: false });
 });
 
@@ -175,23 +176,23 @@ describe("passkeyConfig", () => {
   });
 
   it("http fuera de localhost devuelve null", () => {
-    expect(passkeyConfig({ APP_ORIGIN: "http://app.x" })).toBeNull();
+    expect(passkeyConfig({ APP_ORIGIN: "http://app.x", PASSKEYS: "on" })).toBeNull();
   });
 
-  it("https devuelve origin y rpID", () => {
-    expect(passkeyConfig({ APP_ORIGIN: "https://app.x" })).toEqual({ origin: "https://app.x", rpID: "app.x" });
+  it("https con PASSKEYS=on devuelve origin y rpID", () => {
+    expect(passkeyConfig({ APP_ORIGIN: "https://app.x", PASSKEYS: "on" })).toEqual({ origin: "https://app.x", rpID: "app.x" });
+  });
+
+  it.each([undefined, "", "true", "1", "off"])("apagada por defecto: con APP_ORIGIN https y PASSKEYS=%s no se enciende", (PASSKEYS) => {
+    expect(passkeyConfig({ APP_ORIGIN: "https://app.x", PASSKEYS })).toBeNull();
   });
 
   it("http en localhost es válido con rpID localhost", () => {
-    expect(passkeyConfig({ APP_ORIGIN: "http://localhost:3000" })).toEqual({ origin: "http://localhost:3000", rpID: "localhost" });
-  });
-
-  it("PASSKEYS=off devuelve null", () => {
-    expect(passkeyConfig({ APP_ORIGIN: "https://app.x", PASSKEYS: "off" })).toBeNull();
+    expect(passkeyConfig({ APP_ORIGIN: "http://localhost:3000", PASSKEYS: "on" })).toEqual({ origin: "http://localhost:3000", rpID: "localhost" });
   });
 
   it("con ruta devuelve null", () => {
-    expect(passkeyConfig({ APP_ORIGIN: "https://app.x/ruta" })).toBeNull();
+    expect(passkeyConfig({ APP_ORIGIN: "https://app.x/ruta", PASSKEYS: "on" })).toBeNull();
   });
 });
 
@@ -436,10 +437,10 @@ describe("borrado de credenciales por cambios de clave", () => {
     expect(await countWhere("webauthn_credentials", "user_id=$1", [a.id])).toBe(0);
   });
 
-  it("setAssistantPassword borra las credenciales del asistente", async () => {
+  it("la contraseña temporal borra las credenciales de esa persona", async () => {
     const a = await nuevoAsistente();
     await insertCred(a.id, `setpw-${a.id}`);
-    await setAssistantPassword(dentist, a.id, "nueva-clave-asis-99");
+    await darClaveTemporal(dentist, a.id);
     expect(await countWhere("webauthn_credentials", "user_id=$1", [a.id])).toBe(0);
   });
 

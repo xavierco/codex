@@ -11,6 +11,7 @@ Recordatorios de cita por WhatsApp con botones de respuesta. Por defecto está a
 | `WHATSAPP_TOKEN` | Token de acceso de la app de Meta. Secreto. |
 | `WHATSAPP_PHONE_ID` | ID del número de teléfono de WhatsApp Business. |
 | `WHATSAPP_GRAPH_VERSION` | Versión de la Graph API (por defecto `v21.0`). |
+| `WHATSAPP_TEMPLATE_BUTTONS` | `true` para mandar los botones con las plantillas. Apagado por defecto: activarlo solo cuando Meta haya aprobado las plantillas **con** esos botones, en este orden (Meta rechaza componentes que la plantilla no tiene). |
 | `WHATSAPP_APP_SECRET` | Secreto de la app de Meta; valida la firma `X-Hub-Signature-256` del webhook. Secreto. |
 | `WHATSAPP_VERIFY_TOKEN` | Token de verificación del webhook (paso `hub.verify_token`). Secreto. |
 | `WHATSAPP_CRON_SECRET` | Secreto del tick periódico (`Authorization: Bearer ...`). Secreto. |
@@ -55,6 +56,19 @@ Botones: `Estoy en camino`, `No podré ir`
 > Hola {{1}}, tu cita en {{2}} del {{3}} a las {{4}} fue cancelada. Escríbenos o contacta al consultorio para una nueva fecha.
 
 Sin botones.
+
+## Qué hace cada botón (sin IA)
+
+El identificador del botón es el UUID del envío. Se verifica contra el teléfono remitente, la clínica y la hora de la cita recordada.
+
+- **Sí, asistiré:** la cita pasa a «Confirmada».
+- **Estoy en camino:** la cita queda marcada «En camino».
+- **No podré ir:** la cita pasa a «Cancelada» (se libera la hora), aparece en «Respuestas por revisar» y se le ofrecen horas libres. Si elige una que siga libre (hasta 24 h después), se agenda; si no responde, queda cancelada.
+- **Dejar de recibir:** baja.
+
+Con `WHATSAPP_TEMPLATE_BUTTONS` apagado, Meta devuelve solo el texto del botón: confirmar, en camino y la baja siguen funcionando, pero «No podré ir» no cancela; queda por revisar.
+
+Las citas pasadas, canceladas o ya movidas no cambian. El texto libre no cancela ni reprograma. Las respuestas al paciente solo salen con `WHATSAPP_ENABLED=true` (y respetan `WHATSAPP_TEST_ALLOWLIST`).
 
 ## Probar en local
 

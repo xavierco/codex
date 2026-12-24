@@ -2,17 +2,19 @@
  * Lector defensivo del webhook de WhatsApp Cloud API. Nunca lanza; ignora lo que no entiende.
  * No conserva el texto libre de los mensajes: solo la intención normalizada.
  */
-export type Intent = "confirm" | "camino" | "no" | "reprog" | "stop" | "alta" | "unknown";
+export type Intent = "confirm" | "camino" | "no" | "cancel" | "reprog" | "slot" | "stop" | "alta" | "unknown";
 
 export type ParsedEvent =
   | { type: "message"; eventKey: string; from: string; contextWamid?: string; intent: Intent; buttonPayload?: string }
-  | { type: "status"; eventKey: string; wamid: string; status: WaStatus; errorCode?: string; errorTitle?: string };
+  | { type: "status"; eventKey: string; wamid: string; status: WaStatus; errorCode?: string; errorTitle?: string; ref?: string };
 
 export type WaStatus = "sent" | "delivered" | "read" | "failed";
 
 const STATUSES: readonly WaStatus[] = ["sent", "delivered", "read", "failed"];
-const BUTTON_RE = /^o:([A-Za-z0-9-]{8,64}):(confirm|camino|no|reprog|stop)$/;
-const BUTTON_ACTIONS: Record<string, Intent> = { confirm: "confirm", camino: "camino", no: "no", reprog: "reprog", stop: "stop" };
+const BUTTON_RE = /^o:([A-Za-z0-9-]{8,64}):(confirm|camino|cancel|no|reprog|stop)$/;
+/** Fila de la lista de horas libres: `h:<id de wa_outbound>:<inicio en segundos>`. */
+export const SLOT_RE = /^h:([A-Za-z0-9-]{8,64}):(\d{9,11})$/;
+const BUTTON_ACTIONS: Record<string, Intent> = { confirm: "confirm", camino: "camino", cancel: "cancel", no: "no", reprog: "reprog", stop: "stop" };
 const TEXT_INTENTS: Record<string, Intent> = {
   si: "confirm",
   no: "no",
@@ -21,6 +23,9 @@ const TEXT_INTENTS: Record<string, Intent> = {
   "estoy en camino": "camino",
   stop: "stop",
   baja: "stop",
+  "dejar de recibir": "stop",
+  "si asistire": "confirm",
+  "no podre ir": "no",
   alta: "alta",
 };
 
@@ -65,9 +70,14 @@ function parseMessage(msg: unknown, out: ParsedEvent[]) {
       break;
     }
   }
-  if (intent === "unknown" && isObj(msg.text) && typeof msg.text.body === "string") {
-    intent = TEXT_INTENTS[normalizeText(msg.text.body)] ?? "unknown";
+  const listId = isObj(msg.interactive) && isObj(msg.interactive.list_reply) ? str(msg.interactive.list_reply.id) : undefined;
+  if (intent === "unknown" && listId && SLOT_RE.test(listId)) {
+    intent = "slot";
+    buttonPayload = listId;
   }
+  // Sin componentes de botón (WHATSAPP_TEMPLATE_BUTTONS apagado) Meta devuelve el texto del botón: nunca cancela solo.
+  const typed = (isObj(msg.text) ? str(msg.text.body) : undefined) ?? (isObj(msg.button) ? str(msg.button.text) : undefined);
+  if (intent === "unknown" && typed) intent = TEXT_INTENTS[normalizeText(typed)] ?? "unknown";
 
   out.push({
     type: "message",
@@ -94,6 +104,7 @@ function parseStatus(st: unknown, out: ParsedEvent[]) {
     eventKey: `${wamid}:${status}`,
     wamid,
     status,
+    ...(str(st.biz_opaque_callback_data) ? { ref: str(st.biz_opaque_callback_data) } : {}),
     ...(errorCode ? { errorCode } : {}),
     ...(errorTitle ? { errorTitle } : {}),
   });

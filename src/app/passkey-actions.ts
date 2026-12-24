@@ -7,7 +7,8 @@ import { UserError } from "@/lib/core";
 import {
   finishPasskeyLogin, finishPasskeyRegistration, passkeysEnabled, removePasskey, startPasskeyLogin, startPasskeyRegistration,
 } from "@/lib/passkeys";
-import { requireUser, setSessionCookie } from "@/lib/session";
+import { requirePermiso } from "@/lib/guardas";
+import { setSessionCookie } from "@/lib/session";
 import type { FormState } from "@/app/actions";
 
 type Failure = { error: string };
@@ -47,12 +48,12 @@ export async function passkeyLoginAction(challengeId: string, response: Authenti
 }
 
 export async function passkeyRegisterOptionsAction(password: string): Promise<{ options: PublicKeyCredentialCreationOptionsJSON; challengeId: string } | Failure> {
-  const user = await requireUser();
+  const user = await requirePermiso("passkeyRegisterOptionsAction");
   return attempt(() => startPasskeyRegistration(user, String(password ?? "")));
 }
 
 export async function passkeyRegisterAction(challengeId: string, response: RegistrationResponseJSON, name: string): Promise<{ ok: true } | Failure> {
-  const user = await requireUser();
+  const user = await requirePermiso("passkeyRegisterAction");
   if (typeof challengeId !== "string" || !looksLikeResponse(response, "attestation")) return { error: "No se pudo registrar este equipo. Inténtelo de nuevo." };
   const result = await attempt(() => finishPasskeyRegistration(user, challengeId, response, String(name ?? "")));
   if (result && typeof result === "object" && "error" in result) return result;
@@ -61,7 +62,7 @@ export async function passkeyRegisterAction(challengeId: string, response: Regis
 }
 
 export async function passkeyRemoveAction(_: FormState, form: FormData): Promise<FormState> {
-  const user = await requireUser();
+  const user = await requirePermiso("passkeyRemoveAction");
   const result = await attempt(() => removePasskey(user, String(form.get("id") ?? "")));
   if (result && typeof result === "object" && "error" in result) return { error: result.error };
   revalidatePath("/ajustes");

@@ -4,11 +4,11 @@ import ConsentForm from "@/components/ConsentForm";
 import PatientHeader from "@/components/PatientHeader";
 import { listConsents } from "@/lib/documents";
 import { getPatient } from "@/lib/patients";
-import { requireDentistPage } from "@/lib/session";
+import { requirePermiso } from "@/lib/guardas";
 import { ageOn, formatDateTime } from "@/lib/time";
 
 export default async function ConsentPage({ params }: { params: Promise<{ id: string }> }) {
-  const user = await requireDentistPage();
+  const user = await requirePermiso("/pacientes/[id]/consentimientos");
   const patient = await getPatient(user, (await params).id);
   if (!patient) notFound();
   const consents = await listConsents(user, patient.id);

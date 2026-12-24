@@ -21,6 +21,7 @@ beforeAll(async () => {
   await setupClinic("Consultorio Import", "", { fullName: "Dra Importa", username: "dra", password });
   dentist = (await userBySession(await login("dra", password)))!;
   await addAssistant(dentist, { fullName: "Asistente Importa", username: "asis", password });
+  await sql("update users set must_change=false where username='asis'"); // ya cambió la inicial
   assistant = (await userBySession(await login("asis", password)))!;
 }, 60_000);
 

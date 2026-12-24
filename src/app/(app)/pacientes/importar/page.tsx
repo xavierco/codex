@@ -1,14 +1,14 @@
 import Link from "next/link";
 import ImportPatients from "@/components/ImportPatients";
-import { requireDentistPage } from "@/lib/session";
+import { requirePermiso } from "@/lib/guardas";
 
 export default async function ImportPatientsPage() {
-  await requireDentistPage();
+  await requirePermiso("/pacientes/importar");
   return (
     <div className="stack">
       <div className="split">
         <h1>Importar pacientes</h1>
-        <Link className="button" href="/pacientes">Volver</Link>
+        <Link className="button" href="/ajustes">Volver</Link>
       </div>
       <div className="card stack">
         <p>Acepta archivos .xlsx o .csv. En Excel use Archivo → Guardar como para elegir el formato.</p>

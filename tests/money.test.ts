@@ -10,7 +10,7 @@ import {
   addClinicDocument, addMonths, addSuggested, completeObligation, listClinicDocuments, listObligations, paperworkAlerts, SUGGESTED,
 } from "@/lib/paperwork";
 import { createPatient } from "@/lib/patients";
-import { parseBcvPage, rateFor, saveRate } from "@/lib/rates";
+import { parseBcvPage, rateFor, saveAutoRate, saveRate } from "@/lib/rates";
 import { accountantPackage, monthRange, monthReport, reportSheets } from "@/lib/report";
 import { dateKey } from "@/lib/time";
 import { buildXlsx } from "@/lib/xlsx";
@@ -45,6 +45,7 @@ beforeAll(async () => {
   await setupClinic("Consultorio Test", "", { fullName: "Dra Prueba", username: "dra", password });
   dentist = (await userBySession(await login("dra", password)))!;
   await addAssistant(dentist, { fullName: "Asistente Prueba", username: "asis", password });
+  await sql("update users set must_change=false where username='asis'"); // ya cambió la inicial
   assistant = (await userBySession(await login("asis", password)))!;
   patientId = (await createPatient(dentist, { full_name: "Paciente Cobro", id_type: "V", id_number: "1234567" } as never)) as string;
 }, 60_000);
@@ -85,13 +86,32 @@ describe("montos y tasa", () => {
     expect(await rateFor(dentist, "2027-02-04")).toBeNull();
     expect(await rateFor(dentist, "2027-02-20")).toBeNull();
   });
+
+  it("la tasa automática no se duplica ni pisa la escrita a mano", async () => {
+    const stored = (day: string) => sql("select rate::text as rate, source from fx_rates where rate_date=$1::date", [day]);
+    const audits = async () => (await sql("select 1 from audit_log where action='tasa_automatica'")).length;
+
+    expect(await saveAutoRate({ day: "2027-03-05", rate: "110.00000000" })).toBe(1);
+    expect(await saveAutoRate({ day: "2027-03-05", rate: "110.00000000" })).toBe(0);
+    expect(await stored("2027-03-05")).toEqual([{ rate: "110.00000000", source: "bcv" }]);
+    expect(await audits()).toBe(1);
+    // El BCV corrige la suya.
+    expect(await saveAutoRate({ day: "2027-03-05", rate: "111.00000000" })).toBe(1);
+    expect(await stored("2027-03-05")).toEqual([{ rate: "111.00000000", source: "bcv" }]);
+
+    await saveRate(dentist, "2027-03-09", "120");
+    expect(await saveAutoRate({ day: "2027-03-09", rate: "130.00000000" })).toBe(0);
+    expect(await stored("2027-03-09")).toEqual([{ rate: "120.00000000", source: "manual" }]);
+    // Fin de semana o feriado: sigue la última publicada.
+    expect((await rateFor(dentist, "2027-03-07"))?.rate).toBe("111.00000000");
+  });
 });
 
 describe("cobros", () => {
   let chargeId: string;
 
   it("sin tasa no deja cobrar", async () => {
-    await expect(createCharge(assistant, { patientId, rate: "", items: [{ name: "Limpieza", usd: "30" }] })).rejects.toThrow("Falta la tasa");
+    await expect(createCharge(assistant, { patientId, rate: "", items: [{ name: "Limpieza", usd: "30" }] })).rejects.toThrow("No hay tasa guardada");
   });
 
   it("guarda el cobro y un abono en bolívares tal como se recibió", async () => {
@@ -150,7 +170,8 @@ describe("cobros", () => {
 describe("gastos y relación del mes", () => {
   it("guarda el gasto con su soporte y lo convierte si fue en USD", async () => {
     const base = { supplierName: "Depósito Dental", supplierRif: "j-123", docType: "factura", docNumber: "55", control: "00-55", category: "Insumos", rate: "" };
-    const id = await addExpense(assistant, { ...base, currency: "USD", amount: "10", support: photo });
+    expect(() => addExpense(assistant, { ...base, currency: "VES", amount: "1" })).toThrow("Solo el odontólogo");
+    const id = await addExpense(dentist, { ...base, currency: "USD", amount: "10", support: photo });
     await addExpense(dentist, { ...base, currency: "VES", amount: "1.000,00", docType: "nota_credito" });
     const wrong = await addExpense(dentist, { ...base, currency: "VES", amount: "5" });
     await voidRecord(dentist, "expense", wrong, "duplicado");

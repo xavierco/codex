@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, type InputHTMLAttributes } from "react";
+import { useState, type ComponentProps } from "react";
 
 /** Campo de contraseña con botón para mostrarla u ocultarla. */
-export default function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>, "type">) {
+export default function PasswordInput(props: Omit<ComponentProps<"input">, "type">) {
   const [visible, setVisible] = useState(false);
   return (
     <span className="password-field">

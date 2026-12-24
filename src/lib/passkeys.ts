@@ -12,7 +12,7 @@ import { sql, transaction } from "./db";
 
 /**
  * Ingreso con huella o Face ID (passkeys). El dominio sale SOLO de la variable APP_ORIGIN, nunca de
- * las cabeceras de la petición. Sin APP_ORIGIN https (o con PASSKEYS=off) la función queda apagada
+ * las cabeceras de la petición. Apagada por defecto: solo con PASSKEYS=on y APP_ORIGIN https
  * y el ingreso con usuario y contraseña sigue igual.
  */
 const CHALLENGE_MINUTES = 5;
@@ -23,7 +23,7 @@ const NOT_VERIFIED = "No se pudo verificar la huella. Use su usuario y contrase�
 
 export function passkeyConfig(env: Record<string, string | undefined> = process.env): { origin: string; rpID: string } | null {
   const raw = env.APP_ORIGIN?.trim();
-  if (!raw || env.PASSKEYS === "off") return null;
+  if (!raw || env.PASSKEYS !== "on") return null;
   let url: URL;
   try {
     url = new URL(raw);

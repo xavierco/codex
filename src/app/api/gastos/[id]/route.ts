@@ -1,11 +1,10 @@
 import { readSupport } from "@/lib/expenses";
 import { fileResponse } from "@/lib/file-response";
-import { currentUser } from "@/lib/session";
+import { apiPermiso } from "@/lib/guardas";
 
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
-  const user = await currentUser();
-  if (!user) return new Response("No autorizado", { status: 401 });
-  if (user.role !== "odontologo") return new Response("No permitido", { status: 403 });
+  const user = await apiPermiso("GET /api/gastos/[id]");
+  if (user instanceof Response) return user;
   const file = await readSupport(user, (await params).id);
   if (!file) return new Response("No encontrado", { status: 404 });
   return fileResponse(file, "soporte");

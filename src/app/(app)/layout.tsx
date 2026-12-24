@@ -5,16 +5,19 @@ import Icon from "@/components/Icon";
 import Nav from "@/components/Nav";
 import SiteFooter from "@/components/SiteFooter";
 import SupportChat from "@/components/SupportChat";
+import VersionNueva from "@/components/VersionNueva";
+import { version } from "@/lib/version";
 import { hasLogo } from "@/lib/logo";
 import { shortName } from "@/lib/messages";
 import { requireUser } from "@/lib/session";
+import { puede, ROL_NOMBRE } from "@/lib/permisos";
 import { logoutAction } from "../actions";
 
 export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const user = await requireUser();
-  const roleLabel = !user.role || user.role === "odontologo" ? "Odontólogo" : user.role;
+  const roleLabel = ROL_NOMBRE[user.role];
   const logo = await hasLogo(user.clinicId);
   return (
     <div className={logo.has ? "shell con-logo" : "shell"}>
@@ -55,11 +58,12 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             </form>
           </header>
         </div>
-        <Nav dentist={user.role === "odontologo"} />
+        <Nav ocultos={(["/caja", "/reportes", "/papeleo", "/usuarios"] as const).filter((ruta) => !puede(user, ruta))} />
         </div>
       </aside>
       <main className="page">{children}<SiteFooter /></main>
-      <SupportChat />
+      <VersionNueva v={version()} />
+      <SupportChat key={user.id} usuario={user.id} nombre={shortName(user.fullName).slice(0, 40)} />
     </div>
   );
 }

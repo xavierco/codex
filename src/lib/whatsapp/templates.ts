@@ -3,7 +3,7 @@
 
 export type TemplateKind = "r24" | "r2" | "cancel";
 export type TemplateVarName = "first" | "clinic" | "date" | "time";
-export type ButtonAction = "confirm" | "camino" | "no" | "stop";
+export type ButtonAction = "confirm" | "camino" | "cancel" | "reprog" | "stop";
 
 export type TemplateVars = { first: string; clinic: string; date?: string; time: string };
 
@@ -26,7 +26,7 @@ export const TEMPLATES: Record<TemplateKind, TemplateDef> = {
     vars: ["first", "clinic", "date", "time"],
     buttons: [
       { text: "Sí, asistiré", action: "confirm" },
-      { text: "No podré ir", action: "no" },
+      { text: "No podré ir", action: "cancel" },
       { text: "Dejar de recibir", action: "stop" },
     ],
   },
@@ -38,7 +38,7 @@ export const TEMPLATES: Record<TemplateKind, TemplateDef> = {
     vars: ["first", "clinic", "time"],
     buttons: [
       { text: "Estoy en camino", action: "camino" },
-      { text: "No podré ir", action: "no" },
+      { text: "No podré ir", action: "cancel" },
     ],
   },
   cancel: {
@@ -74,6 +74,7 @@ export type TemplatePayload = {
   messaging_product: "whatsapp";
   to: string;
   type: "template";
+  biz_opaque_callback_data?: string;
   template: {
     name: string;
     language: { code: string };
@@ -122,7 +123,8 @@ export function buildTemplatePayload(
       language: { code: process.env.WHATSAPP_TEMPLATE_LANG || "es" },
       components: [
         { type: "body", parameters: def.vars.map((k) => ({ type: "text", text: values[k] })) },
-        ...def.buttons.map((b, i) => ({
+        // Meta rechaza componentes que la plantilla aprobada no tiene: solo con WHATSAPP_TEMPLATE_BUTTONS=true.
+        ...(process.env.WHATSAPP_TEMPLATE_BUTTONS === "true" ? def.buttons : []).map((b, i) => ({
           type: "button" as const,
           sub_type: "quick_reply" as const,
           index: String(i),

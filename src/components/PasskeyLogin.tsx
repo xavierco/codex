@@ -1,5 +1,6 @@
 "use client";
 
+import { esVersionVieja } from "@/components/VersionNueva";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { browserSupportsWebAuthn, platformAuthenticatorIsAvailable, startAuthentication } from "@simplewebauthn/browser";
 import type { PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/browser";
@@ -21,7 +22,7 @@ export default function PasskeyLogin() {
   const prepare = useCallback(async () => {
     if (!window.isSecureContext || !browserSupportsWebAuthn()) return;
     if (!(await platformAuthenticatorIsAvailable().catch(() => false))) return;
-    const result = await passkeyLoginOptionsAction().catch(() => null);
+    const result = await passkeyLoginOptionsAction().catch((e) => void esVersionVieja(e));
     if (!alive.current || !result || !("options" in result)) return;
     setPrepared(result);
   }, []);
@@ -54,6 +55,7 @@ export default function PasskeyLogin() {
       setPrepared(null);
       void prepare();
     } catch (error) {
+      if (esVersionVieja(error)) return;
       const name = error instanceof Error ? error.name : "";
       setMessage(name === "NotAllowedError" || name === "AbortError" ? "" : "No se pudo usar la huella en este equipo. Use su usuario y contraseña.");
     } finally {

@@ -11,7 +11,7 @@
  *   verify           GET con hub.mode=subscribe; 200 y challenge si el token es correcto.
  *   bad-signature    POST con firma incorrecta; espera 401.
  *   no-signature     POST sin cabecera X-Hub-Signature-256; espera 401.
- *   confirm|camino|no|stop|alta
+ *   confirm|camino|cancel|reprog|no|stop|alta
  *                    POST de botón (type 'button') con payload o:<outbound>:<accion>; espera 200.
  *   text-si          POST de texto libre 'Sí'; espera 200.
  *   status-failed    statuses[] con status failed y error 131026 para --wamid; espera 200.
@@ -29,10 +29,10 @@
 import { createHmac, randomBytes } from "node:crypto";
 
 const SCENARIOS = new Set([
-  "verify", "bad-signature", "no-signature", "confirm", "camino", "no", "stop", "alta",
+  "verify", "bad-signature", "no-signature", "confirm", "camino", "cancel", "reprog", "no", "stop", "alta",
   "text-si", "status-failed", "status-delivered", "duplicate",
 ]);
-const BUTTON_SCENARIOS = new Set(["confirm", "camino", "no", "stop", "alta"]);
+const BUTTON_SCENARIOS = new Set(["confirm", "camino", "cancel", "reprog", "no", "stop", "alta"]);
 
 function usage(msg) {
   if (msg) console.error(`error: ${msg}`);

@@ -88,6 +88,12 @@ function allowlist(): Set<string> | null {
   );
 }
 
+/** Respuestas dentro de la ventana de 24 h: respetan el interruptor y la lista de prueba. */
+export function canReply(to: string): boolean {
+  const allow = allowlist();
+  return queueEnabled() && (!allow || allow.has(to));
+}
+
 /** Destinatario: misma regla que contactOf (reminders.ts): teléfono del paciente; si no tiene, el del representante. */
 export function recipientOf(row: { phone: string | null; guardian_phone: string | null }): string | null {
   const raw = row.phone || !row.guardian_phone ? row.phone : row.guardian_phone;

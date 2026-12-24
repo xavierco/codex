@@ -1,12 +1,11 @@
 import { exportSheet, PATIENT_HEADER, toCsv } from "@/lib/patient-io";
-import { currentUser } from "@/lib/session";
+import { apiPermiso } from "@/lib/guardas";
 import { buildXlsx } from "@/lib/xlsx";
 
 /** Plantilla vacía: solo la cabecera que reconoce la importación. */
 export async function GET(request: Request) {
-  const user = await currentUser();
-  if (!user) return new Response("No autorizado", { status: 401 });
-  if (user.role !== "odontologo") return new Response("No permitido", { status: 403 });
+  const user = await apiPermiso("GET /api/pacientes/plantilla");
+  if (user instanceof Response) return user;
   const format = new URL(request.url).searchParams.get("formato");
   if (format !== "excel" && format !== "csv") return new Response("Formato no válido", { status: 400 });
   if (format === "excel") {

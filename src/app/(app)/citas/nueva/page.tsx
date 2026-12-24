@@ -2,19 +2,25 @@ import Link from "next/link";
 import { createAppointmentAction } from "@/app/actions";
 import ActionForm from "@/components/ActionForm";
 import SlotFields from "@/components/SlotFields";
+import { elegibles, medicos } from "@/lib/doctors";
 import { getCall } from "@/lib/followup";
 import { formatPhone, getPatient, searchPatients } from "@/lib/patients";
-import { requireUser } from "@/lib/session";
+import { referralById } from "@/lib/referrals";
+import { requirePermiso } from "@/lib/guardas";
 import { dateKey, isDateKey } from "@/lib/time";
 
-export default async function NewAppointmentPage({ searchParams }: { searchParams: Promise<{ paciente?: string; dia?: string; q?: string; llamada?: string }> }) {
-  const user = await requireUser();
-  const { paciente, dia, q = "", llamada } = await searchParams;
+export default async function NewAppointmentPage({ searchParams }: { searchParams: Promise<{ paciente?: string; dia?: string; q?: string; llamada?: string; remision?: string }> }) {
+  const user = await requirePermiso("/citas/nueva");
+  const { paciente, dia, q = "", llamada, remision } = await searchParams;
   // Desde «Llamadas por devolver»: se rellenan sus datos sin ponerlos en la dirección.
   const call = llamada ? await getCall(user, llamada) : null;
   const day = dia && isDateKey(dia) ? dia : dateKey();
   const patient = paciente ? await getPatient(user, paciente) : null;
   const matches = !patient && q ? await searchPatients(user, q) : [];
+  const equipo = await medicos(user);
+  // Desde una remisión pendiente: ya van el médico y el motivo.
+  const referral = remision && patient ? await referralById(user, remision) : null;
+  const pendiente = referral?.status === "pendiente" && referral.patient_id === patient?.id ? referral : null;
 
   if (patient) {
     return (
@@ -23,7 +29,8 @@ export default async function NewAppointmentPage({ searchParams }: { searchParam
         <p><strong>{patient.full_name}</strong> · <Link href={`/citas/nueva?dia=${day}`}>cambiar paciente</Link></p>
         <ActionForm action={createAppointmentAction} submit="Agendar">
           <input type="hidden" name="patient_id" value={patient.id} />
-          <SlotFields date={day} />
+          {pendiente && <input type="hidden" name="referral_id" value={pendiente.id} />}
+          <SlotFields date={day} medicos={elegibles(equipo, pendiente?.to_doctor_id ?? null)} medico={pendiente ? pendiente.to_doctor_id : user.doctorId} reason={pendiente?.reason} />
         </ActionForm>
       </div>
     );
@@ -53,7 +60,7 @@ export default async function NewAppointmentPage({ searchParams }: { searchParam
           <label>Nombre y apellido <input name="full_name" defaultValue={call?.name} required autoComplete="off" /></label>
           <label>Teléfono <input name="phone" type="tel" placeholder="0414-1234567" defaultValue={formatPhone(call?.phone ?? null)} /></label>
           <label className="check"><input type="checkbox" name="whatsapp_opt_in" /> Acepta recibir mensajes por WhatsApp sobre sus citas</label>
-          <SlotFields date={day} />
+          <SlotFields date={day} medicos={elegibles(equipo)} medico={user.doctorId} />
         </ActionForm>
       </section>
     </div>

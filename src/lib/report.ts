@@ -1,5 +1,6 @@
 import { chargesWhere, Payment, paymentsWhere } from "./billing";
-import { requireDentist, User, UserError } from "./core";
+import { User, UserError } from "./core";
+import { requireAdmin } from "./permisos";
 import { sql } from "./db";
 import { DOC_TYPES, Expense, expensesBetween, readSupport } from "./expenses";
 import { methodOf } from "./money";
@@ -36,7 +37,7 @@ export function monthRange(month: string): { from: string; to: string } {
 const signed = (e: Expense) => (e.doc_type === "nota_credito" ? -e.bs_cents : e.bs_cents);
 
 export async function monthReport(user: User, month: string): Promise<MonthReport> {
-  requireDentist(user);
+  requireAdmin(user);
   const { from, to } = monthRange(month);
   const [issuer] = await sql<MonthReport["issuer"]>(
     "select coalesce(legal_name,name) as name, coalesce(rif,'') as rif, coalesce(address,'') as address from clinics where id=$1",

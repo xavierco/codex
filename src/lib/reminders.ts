@@ -11,6 +11,7 @@ const LATE_MINUTES = 20;
 const MISSED_DAYS = 7;
 
 export type Visit = {
+  doctor_id: string | null;
   id: string;
   patient_id: string;
   patient_name: string;
@@ -28,7 +29,7 @@ export type Visit = {
 };
 
 const SELECT = `select a.id, a.patient_id, p.full_name as patient_name, p.phone, p.guardian_name, p.guardian_phone, p.whatsapp_opt_in,
-  a.starts_at, a.ends_at, a.created_at, a.status, a.reason from appointments a join patients p on p.id = a.patient_id`;
+  a.starts_at, a.ends_at, a.created_at, a.status, a.reason, a.doctor_id from appointments a join patients p on p.id = a.patient_id`;
 
 async function visitsWhere(user: User, where: string, params: unknown[]): Promise<Visit[]> {
   const rows = await sql<Omit<Visit, "sent">>(`${SELECT} where a.clinic_id=$1 and ${where} order by a.starts_at`, [user.clinicId, ...params]);

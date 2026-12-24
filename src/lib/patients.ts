@@ -1,4 +1,5 @@
-import { audit, newId, requireDentist, User, UserError } from "./core";
+import { audit, newId, User, UserError } from "./core";
+import { requireClinico } from "./permisos";
 import { Query, sql, transaction } from "./db";
 import { ageOn, dateKey, isDateKey } from "./time";
 import { ANTECEDENTS } from "./catalog";
@@ -158,7 +159,7 @@ export async function searchPatients(user: User, term: string): Promise<Patient[
 }
 
 export async function getClinicalProfile(user: User, patientId: string): Promise<ClinicalProfile> {
-  requireDentist(user);
+  requireClinico(user);
   const rows = await sql<ClinicalProfile>(
     "select antecedents, allergies, medications, antecedent_notes from patients where id=$1 and clinic_id=$2",
     [patientId, user.clinicId],
@@ -168,7 +169,7 @@ export async function getClinicalProfile(user: User, patientId: string): Promise
 }
 
 export function saveClinicalProfile(user: User, patientId: string, profile: ClinicalProfile) {
-  requireDentist(user);
+  requireClinico(user);
   const known = new Set(ANTECEDENTS.map((a) => a.key));
   const next: ClinicalProfile = {
     antecedents: profile.antecedents.filter((a) => known.has(a)),

@@ -2,14 +2,14 @@ import Link from "next/link";
 import { createChargeAction } from "@/app/money-actions";
 import ChargeForm from "@/components/ChargeForm";
 import { listServices } from "@/lib/billing";
-import { formatRate } from "@/lib/money";
+import { elegibles, medicoDeHoy, medicos } from "@/lib/doctors";
 import { formatPhone, getPatient, searchPatients } from "@/lib/patients";
-import { rateFor } from "@/lib/rates";
-import { requireUser } from "@/lib/session";
+import { tasaDelDia } from "@/lib/rates";
+import { requirePermiso } from "@/lib/guardas";
 import { ageOn, dateKey } from "@/lib/time";
 
 export default async function NewChargePage({ searchParams }: { searchParams: Promise<{ paciente?: string; q?: string }> }) {
-  const user = await requireUser();
+  const user = await requirePermiso("/caja/cobrar");
   const { paciente, q = "" } = await searchParams;
   const patient = paciente ? await getPatient(user, paciente) : null;
 
@@ -34,7 +34,8 @@ export default async function NewChargePage({ searchParams }: { searchParams: Pr
   }
 
   const today = dateKey();
-  const rate = await rateFor(user, today);
+  const delDia = (await medicoDeHoy(user, patient.id)) ?? user.doctorId ?? null;
+  const tasa = await tasaDelDia(user, today);
   // A un menor se le factura al representante.
   const minor = !!patient.birth_date && ageOn(patient.birth_date) < 18 && !!patient.guardian_name;
   return (
@@ -42,10 +43,12 @@ export default async function NewChargePage({ searchParams }: { searchParams: Pr
       <h1>Nuevo cobro</h1>
       <p><strong>{patient.full_name}</strong> · <Link href="/caja/cobrar">cambiar paciente</Link></p>
       <ChargeForm
+        medicos={elegibles(await medicos(user), delDia)}
+        medico={delDia}
         action={createChargeAction}
         patientId={patient.id}
         today={today}
-        savedRate={rate ? formatRate(rate.rate) : ""}
+        tasa={tasa}
         services={await listServices(user)}
         bill={{
           name: minor ? patient.guardian_name! : patient.full_name,

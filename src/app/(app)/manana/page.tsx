@@ -1,53 +1,77 @@
 import Link from "next/link";
-import { statusAction } from "@/app/actions";
-import ActionForm from "@/components/ActionForm";
+import AppointmentCard from "@/components/AppointmentCard";
 import AutoRefresh from "@/components/AutoRefresh";
 import Reminder from "@/components/Reminder";
 import { balanceOf, chargesWhere } from "@/lib/billing";
+import { cruces } from "@/lib/appointments";
+import { atendio, medicos } from "@/lib/doctors";
 import { MISSED_CALLS } from "@/lib/features";
 import { openCalls } from "@/lib/followup";
 import { formatUsd } from "@/lib/money";
 import { paperworkAlerts } from "@/lib/paperwork";
+import { esAdmin, veMontos } from "@/lib/permisos";
 import { formatPhone } from "@/lib/patients";
 import { contactOf, dayVisits, dueReminders, lateVisits, messageData, missedVisits, nextBusyDay, Visit } from "@/lib/reminders";
 import { freeSlots } from "@/lib/schedule";
-import { requireUser } from "@/lib/session";
+import { requirePermiso } from "@/lib/guardas";
 import { addDays, dateKey, formatDay, formatTime, isDateKey } from "@/lib/time";
+import Llamar, { CopiarNumero } from "@/components/Llamar";
+import Icon from "@/components/Icon";
 
 export default async function MorningPage({ searchParams }: { searchParams: Promise<{ dia?: string }> }) {
-  const user = await requireUser();
+  const user = await requirePermiso("/manana");
   const { dia } = await searchParams;
   const now = new Date();
   const today = dateKey(now);
   const day = dia && isDateKey(dia) ? dia : await nextBusyDay(user, now);
   const visits = await dayVisits(user, day);
+  const todos = await medicos(user);
+  const cruzadas = cruces(visits);
   const due = await dueReminders(user, now);
   const late = await lateVisits(user, now);
   const missed = await missedVisits(user, now);
   const offers = missed.length ? (await freeSlots(user, 45, 3, now)).map((s) => s.start) : [];
   const calls = MISSED_CALLS ? (await openCalls(user)).length : 0;
-  const alerts = user.role === "odontologo" ? await paperworkAlerts(user) : [];
+  const alerts = esAdmin(user) ? await paperworkAlerts(user) : [];
 
-  const charges = await chargesWhere(user, "c.patient_id = any($2)", [visits.map((v) => v.patient_id)]);
+  const charges = veMontos(user) ? await chargesWhere(user, "c.patient_id = any($2)", [visits.map((v) => v.patient_id)]) : [];
   const debtOf = (patientId: string) => charges.filter((c) => c.patient_id === patientId).reduce((sum, c) => sum + balanceOf(c), 0);
 
   const call = (visit: Visit) => {
     const { phone } = contactOf(visit);
-    return phone && <a className="button" href={`tel:${phone}`}>Llamar {formatPhone(phone)}</a>;
+    return phone && (
+      <>
+        <Llamar phone={phone} className="button solo-tactil" label={`Llamar ${formatPhone(phone)}`} copiar={false}><Icon name="phone" size={18} /> Llamar</Llamar>
+        <span className="muted small solo-raton">{formatPhone(phone)}</span>
+        <CopiarNumero phone={phone} />
+      </>
+    );
   };
-  const status = (visit: Visit, next: "Confirmada" | "En camino" | "En sala" | "Cancelada" | "No asistió", label: string, confirm?: string) => (
-    <ActionForm action={statusAction.bind(null, visit.id, next)} submit={label} className="inline" buttonClass={next === "Cancelada" ? "button danger" : "button"} confirm={confirm} />
-  );
   const header = (visit: Visit) => (
     <div className="split">
       <div>
         <p className="time">{formatTime(visit.starts_at)}</p>
         <p><Link href={`/pacientes/${visit.patient_id}`}><strong>{visit.patient_name}</strong></Link></p>
+        {atendio(todos, visit.doctor_id) && <p className="muted small">Médico: {atendio(todos, visit.doctor_id)}</p>}
+        {cruzadas.has(visit.id) && <p className="notice warn small">Este paciente tiene otra cita que se cruza, a las {formatTime(cruzadas.get(visit.id)!.starts_at)}.</p>}
       </div>
       <span className="badge">{visit.status}</span>
     </div>
   );
   const cardClass = (visit: Visit) => `card status-${visit.status.replace(/\s/g, "-").toLowerCase()}`;
+  /** La misma tarjeta que en la Agenda. */
+  const tarjeta = async (visit: Visit) => (
+    <AppointmentCard
+      key={visit.id}
+      appointment={{ ...visit, phone: contactOf(visit).phone }}
+      role={user.role}
+      started={visit.starts_at <= now}
+      medico={atendio(todos, visit.doctor_id) ? todos.find((m) => m.id === (visit.doctor_id ?? "")) : undefined}
+      cruce={cruzadas.get(visit.id)}
+      nota={debtOf(visit.patient_id) > 0 ? `debe ${formatUsd(debtOf(visit.patient_id))}` : undefined}
+      recordar={{ visit, data: await messageData(user, visit) }}
+    />
+  );
 
   const confirmed = visits.filter((v) => v.status !== "Pendiente").length;
   const title = day === addDays(today, 1) ? "Tu mañana" : day === today ? "Tu día" : "Tu próximo día";
@@ -74,7 +98,7 @@ export default async function MorningPage({ searchParams }: { searchParams: Prom
                 {header(visit)}
                 <p className="muted small">{dateKey(visit.starts_at) === today ? "Hoy" : formatDay(dateKey(visit.starts_at))} · recordatorio de {kind === "2h" ? "2 horas" : "un día antes"}</p>
                 <div className="actions">
-                  <Reminder visit={visit} kind={kind} data={await messageData(user, visit)} label="Enviar por WhatsApp" primary />
+                  <Reminder visit={visit} kind={kind} data={await messageData(user, visit)} label="Enviar recordatorio" primary />
                   {call(visit)}
                 </div>
               </article>
@@ -86,43 +110,14 @@ export default async function MorningPage({ searchParams }: { searchParams: Prom
       {late.length > 0 && (
         <section className="stack list-grid">
           <h2>¿Llegaron?</h2>
-          {late.map((visit) => (
-            <article className={cardClass(visit)} key={visit.id}>
-              {header(visit)}
-              <div className="actions">
-                {status(visit, "En sala", "Llegó")}
-                {status(visit, "No asistió", "No asistió")}
-                {call(visit)}
-              </div>
-            </article>
-          ))}
+          {await Promise.all(late.map(tarjeta))}
         </section>
       )}
 
       <section className="stack list-grid">
         <h2>{visits.length} {visits.length === 1 ? "cita" : "citas"}{visits.length ? ` · ${confirmed} confirmadas` : ""}</h2>
         {visits.length === 0 && <p className="empty">No hay citas este día.</p>}
-        {await Promise.all(
-          visits.map(async (visit) => (
-            <article className={cardClass(visit)} key={visit.id}>
-              {header(visit)}
-              <p className="muted small">
-                {visit.reason || "Sin motivo"}
-                {debtOf(visit.patient_id) > 0 ? ` · debe ${formatUsd(debtOf(visit.patient_id))}` : ""}
-              </p>
-              {visit.starts_at > now && (visit.status === "Pendiente" || visit.status === "Confirmada") && (
-                <div className="actions">
-                  <Reminder visit={visit} kind={visit.starts_at.getTime() - now.getTime() <= 2 * 3_600_000 ? "2h" : "24h"} data={await messageData(user, visit)} label="Recordar por WhatsApp" />
-                  {visit.status === "Pendiente" && status(visit, "Confirmada", "Confirmó")}
-                  {status(visit, "En camino", "En camino")}
-                  {status(visit, "Cancelada", "No viene", `¿Cancelar la cita de ${visit.patient_name}?`)}
-                  {visit.status === "Pendiente" && call(visit)}
-                  <Link className="button ghost" href={`/citas/${visit.id}`}>Reprogramar</Link>
-                </div>
-              )}
-            </article>
-          )),
-        )}
+        {await Promise.all(visits.map(tarjeta))}
       </section>
 
       {missed.length > 0 && (
@@ -135,7 +130,7 @@ export default async function MorningPage({ searchParams }: { searchParams: Prom
                 <p className="muted small">{formatDay(dateKey(visit.starts_at))}</p>
                 <div className="actions">
                   <Reminder visit={visit} kind="reprogramar" data={{ ...(await messageData(user, visit)), slots: offers }} label="Ofrecer horarios" />
-                  <Link className="button" href={`/citas/${visit.id}`}>Reprogramar</Link>
+                  <Link className="button" href={`/citas/${visit.id}`}>Reprogramar cita</Link>
                   {call(visit)}
                 </div>
               </article>

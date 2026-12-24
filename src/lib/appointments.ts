@@ -1,6 +1,8 @@
 import { audit, newId, User, UserError } from "./core";
 import { Query, sql, transaction } from "./db";
+import { doctorDe } from "./doctors";
 import { insertPatient, PatientInput } from "./patients";
+import { linkReferral } from "./referrals";
 import { BUSY, RESCHEDULABLE, Status, TRANSITIONS } from "./statuses";
 import { addDays, caracasInstant, dateKey, formatTime } from "./time";
 import { enqueueCancel } from "./whatsapp/queue";
@@ -15,13 +17,16 @@ export type Appointment = {
   ends_at: Date;
   reason: string;
   status: Status;
+  /** Vacío = el dueño. */
+  doctor_id: string | null;
 };
 
 const SELECT = `select a.id, a.patient_id, p.full_name as patient_name, coalesce(p.phone, p.guardian_phone) as phone, p.provisional,
-  a.starts_at, a.ends_at, a.reason, a.status
+  a.starts_at, a.ends_at, a.reason, a.status, a.doctor_id
   from appointments a join patients p on p.id = a.patient_id`;
 
-export type Slot = { date: string; time: string; minutes: number; reason: string };
+/** doctorId sin definir = el formulario no preguntó. */
+export type Slot = { date: string; time: string; minutes: number; reason: string; doctorId?: string };
 
 function parseSlot(slot: Slot) {
   const start = caracasInstant(slot.date, slot.time);
@@ -35,33 +40,36 @@ async function lockAgenda(query: Query, user: User) {
   await query("select pg_advisory_xact_lock(hashtext($1))", [user.clinicId]);
 }
 
-async function assertFree(query: Query, user: User, start: Date, end: Date, ignoreId = "") {
+/** Choca solo con las citas del mismo médico; con un solo médico activo, con todas. */
+export async function assertFree(query: Query, user: User, start: Date, end: Date, ignoreId = "", doctorId: string | null = null) {
   const clash = await query<{ patient_name: string; starts_at: Date }>(
     `select p.full_name as patient_name, a.starts_at from appointments a join patients p on p.id=a.patient_id
      where a.clinic_id=$1 and a.id<>$2 and a.status = any($3) and a.starts_at < $4 and a.ends_at > $5
+       and (a.doctor_id is not distinct from $6::text or not exists (select 1 from doctors d where d.clinic_id=$1 and d.active))
      order by a.starts_at limit 1`,
-    [user.clinicId, ignoreId, BUSY, end.toISOString(), start.toISOString()],
+    [user.clinicId, ignoreId, BUSY, end.toISOString(), start.toISOString(), doctorId],
   );
   if (clash.length) {
     throw new UserError(`Choca con la cita de ${clash[0].patient_name} a las ${formatTime(new Date(clash[0].starts_at))}`);
   }
 }
 
-async function insertAppointment(query: Query, user: User, patientId: string, slot: Slot, rescheduledFrom: string | null) {
+async function insertAppointment(query: Query, user: User, patientId: string, slot: Slot, rescheduledFrom: string | null, actual: string | null = null) {
   const { start, end, reason } = parseSlot(slot);
-  await assertFree(query, user, start, end);
+  const doctorId = await doctorDe(query, user, slot.doctorId, actual);
+  await assertFree(query, user, start, end, "", doctorId);
   const id = newId("cita");
   await query(
-    `insert into appointments (id, clinic_id, patient_id, starts_at, ends_at, reason, rescheduled_from, created_by)
-     values ($1,$2,$3,$4,$5,$6,$7,$8)`,
-    [id, user.clinicId, patientId, start.toISOString(), end.toISOString(), reason, rescheduledFrom, user.id],
+    `insert into appointments (id, clinic_id, patient_id, starts_at, ends_at, reason, rescheduled_from, created_by, doctor_id)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+    [id, user.clinicId, patientId, start.toISOString(), end.toISOString(), reason, rescheduledFrom, user.id, doctorId],
   );
   await audit(query, user, "cita_creada", "appointment", id);
   return id;
 }
 
 /** Si no viene patientId se crea un paciente provisional con nombre y teléfono. */
-export function createAppointment(user: User, who: { patientId?: string; newPatient?: PatientInput }, slot: Slot) {
+export function createAppointment(user: User, who: { patientId?: string; newPatient?: PatientInput; referralId?: string }, slot: Slot) {
   return transaction(async (query) => {
     await lockAgenda(query, user);
     let patientId = who.patientId;
@@ -71,14 +79,16 @@ export function createAppointment(user: User, who: { patientId?: string; newPati
     } else {
       patientId = await insertPatient(query, user, who.newPatient ?? {}, true);
     }
-    return insertAppointment(query, user, patientId, slot, null);
+    const id = await insertAppointment(query, user, patientId, slot, null);
+    if (who.referralId) await linkReferral(query, user, who.referralId, patientId, id);
+    return id;
   });
 }
 
-type Row = { patient_id: string; status: Status; starts_at: Date; ends_at: Date };
+type Row = { patient_id: string; status: Status; starts_at: Date; ends_at: Date; doctor_id: string | null };
 
 async function findOwn(query: Query, user: User, id: string): Promise<Row> {
-  const rows = await query<Row>("select patient_id, status, starts_at, ends_at from appointments where id=$1 and clinic_id=$2", [id, user.clinicId]);
+  const rows = await query<Row>("select patient_id, status, starts_at, ends_at, doctor_id from appointments where id=$1 and clinic_id=$2", [id, user.clinicId]);
   if (!rows.length) throw new UserError("Cita no encontrada.");
   return rows[0];
 }
@@ -101,7 +111,7 @@ export async function changeStatus(user: User, id: string, next: Status, now: Da
     }
     if (next === "No asistió" && new Date(current.starts_at) > now) throw new UserError("La cita todavía no ha comenzado.");
     if (BUSY.includes(next) && !BUSY.includes(current.status)) {
-      await assertFree(query, user, new Date(current.starts_at), new Date(current.ends_at), id);
+      await assertFree(query, user, new Date(current.starts_at), new Date(current.ends_at), id, current.doctor_id);
     }
     await query("update appointments set status=$2, updated_at=now() where id=$1", [id, next]);
     await audit(query, user, "cita_estado", "appointment", id, `${current.status} → ${next}`);
@@ -110,20 +120,36 @@ export async function changeStatus(user: User, id: string, next: Status, now: Da
 }
 
 export async function reschedule(user: User, id: string, slot: Slot): Promise<string> {
-  const created = await transaction(async (query) => {
-    await lockAgenda(query, user);
-    const current = await findOwn(query, user, id);
-    if (!RESCHEDULABLE.includes(current.status)) throw new UserError(`Una cita «${current.status}» no se puede reprogramar.`);
-    const already = await query("select 1 from appointments where rescheduled_from=$1", [id]);
-    if (already.length) throw new UserError("Esta cita ya fue reprogramada.");
-    // La inasistencia y la cancelación se conservan para las estadísticas.
-    if (current.status === "Pendiente" || current.status === "Confirmada") {
-      await query("update appointments set status='Reprogramada', updated_at=now() where id=$1", [id]);
-    }
-    return insertAppointment(query, user, current.patient_id, slot, id);
-  });
+  const created = await transaction((query) => rescheduleIn(query, user, id, slot));
   await notifyWhatsapp(id, true);
   return created;
+}
+
+/** Reprogramación dentro de una transacción ya abierta. */
+export async function rescheduleIn(query: Query, user: User, id: string, slot: Slot): Promise<string> {
+  await lockAgenda(query, user);
+  const current = await findOwn(query, user, id);
+  if (!RESCHEDULABLE.includes(current.status)) throw new UserError(`Una cita «${current.status}» no se puede reprogramar.`);
+  const already = await query("select 1 from appointments where rescheduled_from=$1", [id]);
+  if (already.length) throw new UserError("Esta cita ya fue reprogramada.");
+  // La inasistencia y la cancelación se conservan para las estadísticas.
+  if (current.status === "Pendiente" || current.status === "Confirmada") {
+    await query("update appointments set status='Reprogramada', updated_at=now() where id=$1", [id]);
+  }
+  const nueva = await insertAppointment(query, user, current.patient_id, slot, id, current.doctor_id);
+  await query("update referrals set appointment_id=$2 where appointment_id=$1", [id, nueva]);
+  return nueva;
+}
+
+type Rato = { id: string; patient_id: string; starts_at: Date; ends_at: Date; status: Status };
+
+/** Citas en pie del mismo paciente que se cruzan: con médicos distintos se permite, pero se avisa. */
+export function cruces<T extends Rato>(citas: T[]): Map<string, T> {
+  const vivas = citas.filter((a) => BUSY.includes(a.status));
+  return new Map(vivas.flatMap((a) => {
+    const otra = vivas.find((b) => b.id !== a.id && b.patient_id === a.patient_id && b.starts_at < a.ends_at && b.ends_at > a.starts_at);
+    return otra ? [[a.id, otra] as const] : [];
+  }));
 }
 
 export async function appointmentsOn(user: User, day: string): Promise<Appointment[]> {

@@ -3,17 +3,19 @@
 import { useState } from "react";
 import type { FormState } from "@/app/actions";
 import ActionForm from "@/components/ActionForm";
+import CampoTasa from "@/components/CampoTasa";
 import PaymentFields from "@/components/PaymentFields";
+import type { TasaDia } from "@/lib/rates";
 
-type Props = { action: (s: FormState, f: FormData) => Promise<FormState>; balance: number; today: string; savedRate: string };
+type Props = { action: (s: FormState, f: FormData) => Promise<FormState>; balance: number; today: string; tasa: TasaDia };
 
-export default function PaymentForm({ action, balance, today, savedRate }: Props) {
-  const [rate, setRate] = useState(savedRate);
+export default function PaymentForm({ action, balance, today, tasa }: Props) {
+  const [rate, setRate] = useState(tasa.valor);
   return (
     <ActionForm action={action} submit="Registrar pago" resetOnOk>
       <div className="row">
         <label>Fecha <input type="date" name="date" defaultValue={today} max={today} required /></label>
-        <label>Tasa BCV <input name="rate" inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} required /></label>
+        <CampoTasa inicial={tasa} etiqueta="Tasa BCV" requerido onValor={setRate} />
       </div>
       <PaymentFields key={balance} balance={balance} rate={rate} />
     </ActionForm>

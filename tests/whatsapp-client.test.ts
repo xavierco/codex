@@ -17,6 +17,8 @@ function liveEnv() {
   vi.stubEnv("WHATSAPP_GRAPH_VERSION", "");
 }
 
+process.env.WHATSAPP_TEMPLATE_BUTTONS = "true";
+
 const payloadR24 = () =>
   buildTemplatePayload("r24", TO, { first: "Ana", clinic: "Consultorio Sur", date: "viernes 25 de diciembre", time: "9:00 a. m." }, OUT);
 
@@ -39,7 +41,7 @@ describe("templates", () => {
         ],
       },
       { type: "button", sub_type: "quick_reply", index: "0", parameters: [{ type: "payload", payload: `o:${OUT}:confirm` }] },
-      { type: "button", sub_type: "quick_reply", index: "1", parameters: [{ type: "payload", payload: `o:${OUT}:no` }] },
+      { type: "button", sub_type: "quick_reply", index: "1", parameters: [{ type: "payload", payload: `o:${OUT}:cancel` }] },
       { type: "button", sub_type: "quick_reply", index: "2", parameters: [{ type: "payload", payload: `o:${OUT}:stop` }] },
     ]);
   });
@@ -57,7 +59,7 @@ describe("templates", () => {
         ],
       },
       { type: "button", sub_type: "quick_reply", index: "0", parameters: [{ type: "payload", payload: `o:${OUT}:camino` }] },
-      { type: "button", sub_type: "quick_reply", index: "1", parameters: [{ type: "payload", payload: `o:${OUT}:no` }] },
+      { type: "button", sub_type: "quick_reply", index: "1", parameters: [{ type: "payload", payload: `o:${OUT}:cancel` }] },
     ]);
   });
 
@@ -211,13 +213,13 @@ describe("sendTemplate", () => {
   it("OK sin messages[0].id → transient", async () => {
     liveEnv();
     vi.mocked(fetch).mockResolvedValue(fakeResponse(200, { messages: [] }));
-    expect(await sendTemplate(payloadR24())).toEqual({ ok: false, kind: "transient" });
+    expect(await sendTemplate(payloadR24())).toEqual({ ok: false, kind: "transient", incierto: true });
   });
 
   it("error de red → transient", async () => {
     liveEnv();
     vi.mocked(fetch).mockRejectedValue(new TypeError("fetch failed"));
-    expect(await sendTemplate(payloadR24())).toEqual({ ok: false, kind: "transient" });
+    expect(await sendTemplate(payloadR24())).toEqual({ ok: false, kind: "transient", incierto: true });
   });
 
   it("timeout a los 10 s → transient", async () => {
@@ -233,7 +235,7 @@ describe("sendTemplate", () => {
     );
     const pending = sendTemplate(payloadR24());
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(await pending).toEqual({ ok: false, kind: "transient" });
+    expect(await pending).toEqual({ ok: false, kind: "transient", incierto: true });
   });
 
   it("el token nunca aparece en console.*", async () => {

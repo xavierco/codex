@@ -1,9 +1,14 @@
 import { redirect } from "next/navigation";
 import ActionForm from "@/components/ActionForm";
 import Brand from "@/components/Brand";
+import Campo from "@/components/Campo";
+import PersonaFields from "@/components/PersonaFields";
+import PublicSupportChat from "@/components/PublicSupportChat";
 import { hasUsers } from "@/lib/accounts";
+import { ACEPTO_WHATSAPP, PARA_QUE } from "@/lib/contacto";
+import { publicoActivo } from "@/lib/support/public";
 import { setupAction } from "../actions";
-import PasswordInput from "@/components/PasswordInput";
+import NewPasswordFields from "@/components/NewPasswordFields";
 
 export const dynamic = "force-dynamic";
 
@@ -15,13 +20,16 @@ export default async function SetupPage() {
       <h1>Configure su consultorio</h1>
       <p className="muted">Se hace una sola vez. Esta cuenta será la del odontólogo.</p>
       <ActionForm action={setupAction} submit="Crear consultorio">
-        <label>Nombre del consultorio <input name="clinic" required /></label>
+        <Campo nombre="clinic" vacio="Escriba el nombre del consultorio.">
+          <label>Nombre del consultorio <input name="clinic" required data-aviso="" /></label>
+        </Campo>
         <label>RIF (opcional) <input name="rif" placeholder="J-12345678-9" /></label>
-        <label>Su nombre y apellido <input name="full_name" required /></label>
-        <label>Usuario <input name="username" autoCapitalize="none" autoComplete="username" required /></label>
-        <label>Contraseña (mínimo 8) <PasswordInput name="password" autoComplete="new-password" minLength={8} required /></label>
-        <label>Repita la contraseña <PasswordInput name="password2" autoComplete="new-password" minLength={8} required /></label>
+        <PersonaFields medico propio campoNombre="full_name" />
+        <p className="muted">{PARA_QUE}</p>
+        <label className="check"><input type="checkbox" name="whatsapp_soporte" /> {ACEPTO_WHATSAPP}</label>
+        <NewPasswordFields label="Contraseña (mínimo 8)" repeatLabel="Repita la contraseña" />
       </ActionForm>
+      {publicoActivo() && <PublicSupportChat />}
     </main>
   );
 }

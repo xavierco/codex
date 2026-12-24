@@ -36,7 +36,7 @@ function when(date: Date, now: Date): string {
 /** Primer nombre, respetando el tratamiento: «Dra. Ana Pérez» → «Dra. Ana». */
 export function shortName(name: string): string {
   const parts = name.replace(/\(.*?\)/g, "").trim().split(/\s+/);
-  return /^(dr|dra|sr|sra|lic|ing)\.?$/i.test(parts[0]) ? parts.slice(0, 2).join(" ") : (parts[0] ?? "");
+  return /^(dr|dra|doctor|doctora|od|odont|sr|sra|lic|ing)\.?$/i.test(parts[0]) ? parts.slice(0, 2).join(" ") : (parts[0] ?? "");
 }
 
 export function messageText(kind: ReminderKind, data: MessageData, now: Date = new Date()): string {

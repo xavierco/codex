@@ -8,11 +8,12 @@ import { MISSED_CALLS } from "@/lib/features";
 import { dormantPatients, MONTH_OPTIONS, openCalls, QUIET_DAYS } from "@/lib/followup";
 import { callBackText, controlText, whatsappLink, whatsappNumber } from "@/lib/messages";
 import { formatPhone } from "@/lib/patients";
-import { requireUser } from "@/lib/session";
+import { requirePermiso } from "@/lib/guardas";
 import { dateKey, formatDate, formatDateTime } from "@/lib/time";
+import Llamar from "@/components/Llamar";
 
 export default async function FollowUpPage({ searchParams }: { searchParams: Promise<{ meses?: string }> }) {
-  const user = await requireUser();
+  const user = await requirePermiso("/seguimiento");
   const { meses } = await searchParams;
   const months = MONTH_OPTIONS.includes(Number(meses)) ? Number(meses) : MONTH_OPTIONS[0];
   const calls = MISSED_CALLS ? await openCalls(user) : [];
@@ -38,7 +39,7 @@ export default async function FollowUpPage({ searchParams }: { searchParams: Pro
                 </p>
                 <p className="muted small">{formatPhone(c.phone)} · {formatDateTime(c.created_at)}{c.note ? ` · ${c.note}` : ""}</p>
                 <div className="actions">
-                  <a className="button" href={`tel:${c.phone}`}>Llamar</a>
+                  <Llamar phone={c.phone}>Llamar</Llamar>
                   {number && c.whatsapp_opt_in !== false && (
                     <a className="button" href={whatsappLink(number, callBackText(clinic, name))} target="_blank" rel="noopener noreferrer">WhatsApp</a>
                   )}
@@ -84,7 +85,7 @@ export default async function FollowUpPage({ searchParams }: { searchParams: Pro
                 {p.whatsapp_opt_in && number && (
                   <WhatsAppButton href={whatsappLink(number, text)} onSend={markFollowUpAction.bind(null, p.id)} label="Invitar a control" />
                 )}
-                {phone && <a className="button" href={`tel:${phone}`}>Llamar {formatPhone(phone)}</a>}
+                {phone && <Llamar phone={phone}>Llamar {formatPhone(phone)}</Llamar>}
                 <Link className="button" href={`/citas/nueva?paciente=${p.id}`}>Dar cita</Link>
                 {p.whatsapp_opt_in && (
                   <ActionForm action={stopMessagesAction.bind(null, p.id)} submit="No escribirle más" className="inline" buttonClass="button ghost" confirm={`¿${p.full_name} pidió no recibir mensajes?`} />
