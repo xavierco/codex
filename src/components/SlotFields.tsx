@@ -1,8 +1,9 @@
 import { DURATIONS } from "@/lib/catalog";
+import SlotPicker from "@/components/SlotPicker";
 
-type Props = { date: string; time?: string; reason?: string; minutes?: number };
+type Props = { date: string; time?: string; reason?: string; minutes?: number; ignoreId?: string };
 
-export default function SlotFields({ date, time, reason = "", minutes = 45 }: Props) {
+export default function SlotFields({ date, time, reason = "", minutes = 45, ignoreId }: Props) {
   return (
     <>
       <div className="row">
@@ -14,6 +15,7 @@ export default function SlotFields({ date, time, reason = "", minutes = 45 }: Pr
           </select>
         </label>
       </div>
+      <SlotPicker ignoreId={ignoreId} />
       <label>Motivo <input name="reason" defaultValue={reason} placeholder="Control, dolor, limpieza…" /></label>
     </>
   );

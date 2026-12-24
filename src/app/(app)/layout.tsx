@@ -3,6 +3,9 @@ import Avatar from "@/components/Avatar";
 import Brand from "@/components/Brand";
 import Icon from "@/components/Icon";
 import Nav from "@/components/Nav";
+import SiteFooter from "@/components/SiteFooter";
+import SupportChat from "@/components/SupportChat";
+import { hasLogo } from "@/lib/logo";
 import { shortName } from "@/lib/messages";
 import { requireUser } from "@/lib/session";
 import { logoutAction } from "../actions";
@@ -11,30 +14,52 @@ export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const user = await requireUser();
+  const roleLabel = !user.role || user.role === "odontologo" ? "Odontólogo" : user.role;
+  const logo = await hasLogo(user.clinicId);
   return (
-    <div className="shell">
+    <div className={logo.has ? "shell con-logo" : "shell"}>
       <aside className="side">
-        <div className="side-brand">
-          <Brand />
-          <strong>{user.clinicName}</strong>
+        <div className={logo.has ? "side-brand con-logo" : "side-brand"}>
+          {logo.has ? (
+            <>
+              <span className="brand-logo"><img src={`/api/clinica/logo?v=${logo.version}`} alt={`Logo de ${user.clinicName}`} width={38} height={38} /></span>
+              {logo.showName ? (
+                <strong className="brand-clinic principal">{user.clinicName}</strong>
+              ) : (
+                <span className="visually-hidden">{user.clinicName}</span>
+              )}
+              <span className="powered-by"><Icon name="tooth" size={12} /> Powered by Citadent</span>
+            </>
+          ) : (
+            <>
+              <Brand />
+              <span className="brand-word">Cita<b>dent</b></span>
+              <strong className="brand-clinic">{user.clinicName}</strong>
+            </>
+          )}
         </div>
         <div className="side-panel">
-        <header className="topbar">
-          <div className="who">
-            <Avatar name={user.fullName} />
-            <div>
-              <strong>Hola, {shortName(user.fullName)}</strong>
-              <span>{user.clinicName}</span>
+        <div className="side-profile">
+          <header className="topbar">
+            <div className="who">
+              <Avatar name={user.fullName} />
+              <div>
+                <strong className="hola">Hola, {shortName(user.fullName)}</strong>
+                <strong className="nombre-completo">{user.fullName}</strong>
+                <span className="clinica">{user.clinicName}</span>
+                <span className="rol">{roleLabel}</span>
+              </div>
             </div>
-          </div>
-          <form action={logoutAction}>
-            <button className="icon-button" aria-label="Salir" title="Salir"><Icon name="logout" /></button>
-          </form>
-        </header>
+            <form action={logoutAction}>
+              <button className="icon-button" aria-label="Salir" title="Salir"><Icon name="logout" /></button>
+            </form>
+          </header>
+        </div>
         <Nav dentist={user.role === "odontologo"} />
         </div>
       </aside>
-      <main className="page">{children}</main>
+      <main className="page">{children}<SiteFooter /></main>
+      <SupportChat />
     </div>
   );
 }

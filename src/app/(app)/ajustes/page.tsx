@@ -1,11 +1,13 @@
-import { addAssistantAction, assistantPasswordAction, deactivateUserAction } from "@/app/actions";
+import { addAssistantAction, assistantPasswordAction, deactivateUserAction, removeLogoAction, setLogoNameAction, uploadLogoAction } from "@/app/actions";
 import { addServiceAction, fiscalDataAction, removeServiceAction } from "@/app/money-actions";
 import { hoursAction } from "@/app/reminder-actions";
 import AccountSection from "@/components/AccountSection";
 import ActionForm from "@/components/ActionForm";
 import BackupSection from "@/components/BackupSection";
+import LogoField from "@/components/LogoField";
 import { listUsers } from "@/lib/accounts";
 import { fiscalData, listServices } from "@/lib/billing";
+import { hasLogo } from "@/lib/logo";
 import { formatUsd } from "@/lib/money";
 import { getHours, WEEKDAYS } from "@/lib/schedule";
 import { requireUser } from "@/lib/session";
@@ -26,11 +28,31 @@ export default async function SettingsPage() {
   const fiscal = await fiscalData(user);
   const services = await listServices(user);
   const hours = await getHours(user);
+  const logo = await hasLogo(user.clinicId);
   return (
     <div className="stack">
       <h1>Ajustes</h1>
       <AccountSection user={user} />
       <BackupSection user={user} />
+      <section className="card stack">
+        <h2>Logo de tu consultorio</h2>
+        <p className="muted">Se muestra en el menú junto a «Powered by Citadent».</p>
+        {logo.has && (
+          <img className="logo-preview" src={`/api/clinica/logo?v=${logo.version}`} alt="Logo del consultorio" width={64} height={64} />
+        )}
+        <ActionForm action={uploadLogoAction} submit="Subir logo" resetOnOk>
+          <LogoField />
+          <label className="check"><input type="checkbox" name="show_name" defaultChecked /> Mostrar también el nombre del consultorio junto al logo (desmárcalo si tu logo ya trae el nombre)</label>
+        </ActionForm>
+        {logo.has && (
+          <ActionForm action={setLogoNameAction} submit="Guardar">
+            <label className="check"><input type="checkbox" name="show_name" defaultChecked={logo.showName} /> Mostrar también el nombre del consultorio junto al logo (desmárcalo si tu logo ya trae el nombre)</label>
+          </ActionForm>
+        )}
+        {logo.has && (
+          <ActionForm action={removeLogoAction} submit="Quitar logo" className="inline" buttonClass="button danger" confirm="¿Quitar el logo del consultorio?" />
+        )}
+      </section>
       <section className="card stack">
         <h2>Datos fiscales</h2>
         <p className="muted">Encabezan las relaciones que entrega al contador.</p>

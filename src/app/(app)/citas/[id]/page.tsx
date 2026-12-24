@@ -63,7 +63,7 @@ export default async function ReschedulePage({ params, searchParams }: Props) {
       )}
       {allowed && (
         <ActionForm key={`${fecha}${hora}`} action={rescheduleAction.bind(null, visit.id)} submit="Guardar nuevo horario">
-          <SlotFields date={fecha ?? dateKey()} time={hora} reason={visit.reason} minutes={minutes} />
+          <SlotFields date={fecha ?? dateKey()} time={hora} reason={visit.reason} minutes={minutes} ignoreId={visit.id} />
         </ActionForm>
       )}
     </div>

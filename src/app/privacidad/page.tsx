@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Brand from "@/components/Brand";
+import SiteFooter from "@/components/SiteFooter";
 
 export const metadata: Metadata = {
   title: "Política de privacidad | Citadent",
@@ -72,6 +73,7 @@ export default function PrivacidadPage() {
         <Link href="/eliminar-datos">Eliminar mis datos</Link>
         <Link href="/privacidad">Política de privacidad</Link>
       </nav>
+      <SiteFooter />
     </main>
   );
 }

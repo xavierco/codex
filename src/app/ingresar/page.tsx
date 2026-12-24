@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import ActionForm from "@/components/ActionForm";
 import Brand from "@/components/Brand";
+import SiteFooter from "@/components/SiteFooter";
 import { hasUsers } from "@/lib/accounts";
 import { currentUser } from "@/lib/session";
 import { loginAction } from "../actions";
@@ -24,6 +25,7 @@ export default async function LoginPage() {
       </ActionForm>
       <PasskeyLogin />
       <Link href="/recuperar">Olvidé mi contraseña</Link>
+      <SiteFooter />
     </main>
   );
 }

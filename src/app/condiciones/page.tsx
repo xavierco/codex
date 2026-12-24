@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Brand from "@/components/Brand";
+import SiteFooter from "@/components/SiteFooter";
 
 export const metadata: Metadata = {
   title: "Condiciones del servicio | Citadent",
@@ -44,7 +45,19 @@ export default function CondicionesPage() {
       </section>
 
       <section>
-        <h2>6. Contacto</h2>
+        <h2>6. Logotipos y contenido que subes</h2>
+        <ul>
+          <li>El odontólogo declara que tiene los derechos o el permiso necesarios sobre el logotipo que sube al sistema.</li>
+          <li>El contenido que sube no debe infringir derechos de terceros ni la ley.</li>
+          <li>Citadent puede retirar el contenido que parezca infringir derechos de terceros o la ley.</li>
+          <li>Citadent conserva sus derechos sobre su marca, su logotipo y el software.</li>
+          <li>El logo del consultorio se muestra solo dentro del sistema de ese consultorio.</li>
+        </ul>
+        <p className="muted">Borrador: conviene una revisión legal antes de darlo por definitivo.</p>
+      </section>
+
+      <section>
+        <h2>7. Contacto</h2>
         <p>Para consultas sobre estas condiciones: <strong>contacto.citadent@gmail.com</strong>.</p>
       </section>
 
@@ -53,6 +66,7 @@ export default function CondicionesPage() {
         <Link href="/eliminar-datos">Eliminar mis datos</Link>
         <Link href="/condiciones">Condiciones del servicio</Link>
       </nav>
+      <SiteFooter />
     </main>
   );
 }

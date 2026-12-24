@@ -1,7 +1,7 @@
 import { audit, requireDentist, User, UserError } from "./core";
 import { sql, transaction } from "./db";
 import { BUSY } from "./statuses";
-import { addDays, caracasInstant, dateKey, timeKey } from "./time";
+import { addDays, caracasInstant, dateKey, isDateKey, timeKey } from "./time";
 
 /** days: 0 = domingo … 6 = sábado. El descanso va vacío si se atiende corrido. */
 export type Hours = { days: number[]; from: string; to: string; breakFrom: string; breakTo: string };
@@ -91,4 +91,56 @@ export async function freeSlots(user: User, minutes: number, count = 6, now: Dat
     }
   }
   return found;
+}
+
+export type DaySchedule = {
+  date: string;
+  closed: boolean;
+  reason?: string;
+  open?: string;
+  close?: string;
+  busy: { start: string; end: string; patient: string }[];
+  free: string[];
+};
+
+const LOOKUP_STEP_MINUTES = 15;
+
+/** Disponibilidad de un día concreto: horas ocupadas (sin nombres completos) y horas de inicio libres. */
+export async function daySchedule(user: User, date: string, minutes: number, now: Date = new Date(), exceptId?: string): Promise<DaySchedule> {
+  if (!isDateKey(date)) throw new UserError("La fecha no es válida.");
+  if (!Number.isInteger(minutes) || minutes < 10 || minutes > 480) throw new UserError("La duración no es válida.");
+  const hours = await getHours(user);
+  const rows = (
+    await sql<{ id: string; starts_at: Date; ends_at: Date; full_name: string }>(
+      `select a.id, a.starts_at, a.ends_at, p.full_name from appointments a join patients p on p.id = a.patient_id
+     where a.clinic_id=$1 and a.status = any($2) and a.starts_at >= $3 and a.starts_at < $4 order by a.starts_at`,
+      [user.clinicId, BUSY, caracasInstant(date, "00:00")!.toISOString(), caracasInstant(addDays(date, 1), "00:00")!.toISOString()],
+    )
+  ).filter((r) => r.id !== exceptId);
+  const busyRanges = rows.map((r) => [new Date(r.starts_at).getTime(), new Date(r.ends_at).getTime()] as const);
+  const busy = rows.map((r) => ({
+    start: timeKey(new Date(r.starts_at)),
+    end: timeKey(new Date(r.ends_at)),
+    patient: r.full_name.trim().split(/\s+/)[0] ?? "",
+  }));
+
+  if (isHoliday(date)) return { date, closed: true, reason: "Feriado", busy, free: [] };
+  if (!hours.days.includes(new Date(`${date}T12:00:00Z`).getUTCDay())) {
+    return { date, closed: true, reason: "Cerrado ese día", busy, free: [] };
+  }
+
+  const open = caracasInstant(date, hours.from)!.getTime();
+  const close = caracasInstant(date, hours.to)!.getTime();
+  const blocked: (readonly [number, number])[] = [...busyRanges];
+  if (hours.breakFrom) blocked.push([caracasInstant(date, hours.breakFrom)!.getTime(), caracasInstant(date, hours.breakTo)!.getTime()]);
+
+  const duration = minutes * 60_000;
+  const isToday = date === dateKey(now);
+  const free: string[] = [];
+  for (let at = open; at + duration <= close; at += LOOKUP_STEP_MINUTES * 60_000) {
+    if (isToday && at < now.getTime()) continue;
+    if (blocked.some(([from, to]) => at < to && at + duration > from)) continue;
+    free.push(timeKey(new Date(at)));
+  }
+  return { date, closed: false, open: hours.from, close: hours.to, busy, free };
 }

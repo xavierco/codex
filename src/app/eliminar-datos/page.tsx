@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Brand from "@/components/Brand";
+import SiteFooter from "@/components/SiteFooter";
 
 export const metadata: Metadata = {
   title: "Eliminar mis datos | Citadent",
@@ -45,6 +46,7 @@ export default function EliminarDatosPage() {
         <Link href="/condiciones">Condiciones del servicio</Link>
         <Link href="/eliminar-datos">Eliminar mis datos</Link>
       </nav>
+      <SiteFooter />
     </main>
   );
 }

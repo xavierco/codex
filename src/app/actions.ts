@@ -10,6 +10,7 @@ import { backupNow, saveBackupConfig } from "@/lib/backup";
 import { UserError } from "@/lib/core";
 import { addAttachment, MAX_FILE_BYTES, signConsent } from "@/lib/documents";
 import { addAddendum, addToothRecord, addVisit, VISIT_FIELDS, VisitInput } from "@/lib/history";
+import { LOGO_MESSAGE, MAX_LOGO_BYTES, removeLogo, saveLogo, setLogoShowName } from "@/lib/logo";
 import type { Surface } from "@/lib/odontogram";
 import { createPatient, PatientInput, saveClinicalProfile, updatePatient } from "@/lib/patients";
 import { requireUser, sessionToken, setSessionCookie, takeSessionCookie } from "@/lib/session";
@@ -219,6 +220,38 @@ export async function saveBackupAction(_: FormState, form: FormData): Promise<Fo
   });
   revalidatePath("/ajustes");
   return result.error !== undefined ? result : { ok: "Respaldo configurado y primera copia guardada." };
+}
+
+export async function uploadLogoAction(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const file = form.get("logo");
+  const result = await attempt(async () => {
+    if (!(file instanceof File) || !file.size) throw new UserError(LOGO_MESSAGE);
+    if (file.size > MAX_LOGO_BYTES) throw new UserError(LOGO_MESSAGE);
+    return saveLogo(user, { type: file.type, bytes: new Uint8Array(await file.arrayBuffer()) }, form.has("show_name"));
+  });
+  if (result.error !== undefined) return result;
+  revalidatePath("/", "layout");
+  revalidatePath("/ajustes");
+  return { ok: "Logo guardado." };
+}
+
+export async function removeLogoAction(_: FormState): Promise<FormState> {
+  const user = await requireUser();
+  const result = await attempt(() => removeLogo(user));
+  if (result.error !== undefined) return result;
+  revalidatePath("/", "layout");
+  revalidatePath("/ajustes");
+  return { ok: "Logo quitado." };
+}
+
+export async function setLogoNameAction(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const result = await attempt(() => setLogoShowName(user, form.has("show_name")));
+  if (result.error !== undefined) return result;
+  revalidatePath("/", "layout");
+  revalidatePath("/ajustes");
+  return { ok: "Preferencia guardada." };
 }
 
 export async function backupNowAction(_: FormState): Promise<FormState> {
