@@ -54,3 +54,10 @@ export const formatUsd = (cents: number) => `USD ${format(cents)}`;
 export const formatBs = (cents: number) => `Bs. ${format(cents)}`;
 export const formatMoney = (cents: number, currency: Currency) => (currency === "USD" ? formatUsd(cents) : formatBs(cents));
 export const formatRate = (rate: string) => Number(rate).toFixed(4).replace(".", ",");
+
+// Cuentas del pago: las usan el servidor y el botón del cobro, para que nunca digan cosas distintas.
+export const enUsd = (cents: number, currency: Currency, rate: string) => (currency === "USD" ? cents : usdFromBs(cents, rate));
+/** Saldos de uno o dos céntimos son redondeo de la tasa, no deuda. */
+export const saldoDe = (total: number, pagado: number) => (total - pagado <= 2 ? 0 : total - pagado);
+/** Por el mismo redondeo, un pago puede pasarse del saldo hasta 6 céntimos. */
+export const seExcede = (pago: number, saldo: number) => pago > saldo + 6;

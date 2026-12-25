@@ -131,6 +131,7 @@ describe("el guarda cierra de verdad, en los cuatro perfiles y en dos consultori
     const claves = Object.keys(PERMISOS) as Clave[];
     for (const c of claves) expect(puede({ role: "admin" }, c), c).toBe(puede({ role: "odontologo" }, c));
     const negado: Clave[] = ["/caja", "/caja/cobrar", "/caja/cobros/[id]", "/caja/gastos", "/reportes", "/reportes/cierre", "/papeleo", "/papeleo/relacion", "/pacientes/importar",
+      "/ajustes/precios/importar", "leerPreciosAction", "guardarPreciosAction", "GET /api/precios/exportar",
       "createChargeAction", "addPaymentAction", "invoiceAction", "saveRateAction", "voidAction", "addExpenseAction", "addDoctorAction", "updateDoctorAction", "accesoMedicoAction",
       "addAssistantAction", "GET /api/reportes", "GET /api/relacion", "GET /api/pacientes/exportar", "GET /api/gastos/[id]", "ver:totales-caja"];
     for (const c of negado) expect(puede({ role: "asistencial" }, c), c).toBe(false);

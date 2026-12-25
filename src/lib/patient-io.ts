@@ -29,7 +29,7 @@ export type ImportCounts = { nuevo: number; existe: number; error: number };
 /* ---------- Exportación ---------- */
 
 /** Evita que una celda se interprete como fórmula al abrirla en una hoja de cálculo. */
-function guardFormula(value: string): string {
+export function guardFormula(value: string): string {
   return /^([=@\t]|[+-](?!\d))/.test(value) ? `'${value}` : value;
 }
 
@@ -115,9 +115,9 @@ function detectDelimiter(text: string): string {
   return best;
 }
 
-export function parseCsv(text: string): string[][] {
+export function parseCsv(text: string, separator?: string, keepBlank = false): string[][] {
   const src = text.replace(/^﻿/, "");
-  const delimiter = detectDelimiter(src);
+  const delimiter = separator ?? detectDelimiter(src);
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
@@ -150,7 +150,7 @@ export function parseCsv(text: string): string[][] {
     row.push(field);
     rows.push(row);
   }
-  return rows.filter((r) => r.some((cell) => cell.trim() !== ""));
+  return keepBlank ? rows : rows.filter((r) => r.some((cell) => cell.trim() !== ""));
 }
 
 /* ---------- Lectura XLSX (sin dependencias) ---------- */
@@ -243,7 +243,9 @@ function parseSharedStrings(xml: string): string[] {
   );
 }
 
-function parseSheet(xml: string, shared: string[]): string[][] {
+type NumericCell = (value: string, style: number, row: number, col: number) => string;
+
+function parseSheet(xml: string, shared: string[], numeric?: NumericCell): string[][] {
   const data = /<sheetData\b[^>]*>([\s\S]*?)<\/sheetData>/.exec(xml)?.[1] ?? "";
   const grid = new Map<number, string[]>();
   let width = 0;
@@ -271,6 +273,7 @@ function parseSheet(xml: string, shared: string[]): string[][] {
     } else {
       const v = /<v>([\s\S]*?)<\/v>/.exec(body)?.[1];
       if (v !== undefined) value = type === "s" ? (shared[Number(v)] ?? "") : decodeXml(v);
+      if (v !== undefined && numeric && (type === undefined || type === "n")) value = numeric(value, Number(xmlAttr(attrs, "s") ?? 0), row - 1, col);
     }
     if (!grid.has(row)) grid.set(row, []);
     grid.get(row)![col] = value;
@@ -285,8 +288,8 @@ function parseSheet(xml: string, shared: string[]): string[][] {
   return table;
 }
 
-/** Lee la primera hoja de un .xlsx y devuelve sus filas como texto (fila 1 = índice 0). */
-export function parseXlsx(buffer: Buffer): string[][] {
+/** Abre un .xlsx: sus hojas en orden (nombre y parte) y cómo leerlas. */
+function openXlsx(buffer: Buffer) {
   if (buffer.length > MAX_FILE_BYTES) throw new UserError("El archivo pesa más de 2 MB.");
   const entries = readCentralDirectory(buffer);
   const byName = new Map(entries.map((e) => [e.name, e]));
@@ -295,21 +298,71 @@ export function parseXlsx(buffer: Buffer): string[][] {
     return entry ? readEntry(buffer, entry).toString("utf8") : undefined;
   };
 
-  let target = "xl/worksheets/sheet1.xml";
-  const workbook = read("xl/workbook.xml");
-  if (workbook) {
-    const sheetTag = /<sheet\b[^>]*>/.exec(workbook)?.[0];
-    const rid = sheetTag ? xmlAttr(sheetTag, "r:id") : undefined;
-    const rels = read("xl/_rels/workbook.xml.rels") ?? "";
-    const relTag = (rels.match(/<Relationship\b[^>]*>/g) ?? []).find((tag) => xmlAttr(tag, "Id") === rid);
+  const workbook = read("xl/workbook.xml") ?? "";
+  const rels = (read("xl/_rels/workbook.xml.rels") ?? "").match(/<Relationship\b[^>]*>/g) ?? [];
+  const sheets = (workbook.match(/<sheet\b[^>]*>/g) ?? []).map((sheetTag) => {
+    const rid = xmlAttr(sheetTag, "r:id");
+    const relTag = rels.find((tag) => xmlAttr(tag, "Id") === rid);
     const relTarget = relTag ? xmlAttr(relTag, "Target") : undefined;
-    if (relTarget) target = relTarget.startsWith("/") ? relTarget.slice(1) : `xl/${relTarget}`;
-  }
+    const target = relTarget ? (relTarget.startsWith("/") ? relTarget.slice(1) : `xl/${relTarget}`) : undefined;
+    const hidden = /hidden/i.test(xmlAttr(sheetTag, "state") ?? "");
+    return { name: decodeXml(xmlAttr(sheetTag, "name") ?? ""), target, hidden };
+  });
+  return { sheets, read, shared: () => parseSharedStrings(read("xl/sharedStrings.xml") ?? "") };
+}
 
-  const sheetXml = read(target);
-  if (sheetXml === undefined) throw new UserError("No encuentro la primera hoja del archivo.");
-  const shared = parseSharedStrings(read("xl/sharedStrings.xml") ?? "");
-  return parseSheet(sheetXml, shared);
+const FIRST_SHEET = "xl/worksheets/sheet1.xml";
+const noSheet = () => new UserError("No encuentro la primera hoja del archivo.");
+
+/** Lee la primera hoja de un .xlsx y devuelve sus filas como texto (fila 1 = índice 0). */
+export function parseXlsx(buffer: Buffer): string[][] {
+  const { sheets, read, shared } = openXlsx(buffer);
+  const sheetXml = read(sheets[0]?.target ?? FIRST_SHEET);
+  if (sheetXml === undefined) throw noSheet();
+  return parseSheet(sheetXml, shared());
+}
+
+/** Formato numérico de cada estilo de celda (atributo «s»); los integrados de Excel no traen texto. */
+function numberFormats(xml: string): string[] {
+  const custom = new Map((xml.match(/<numFmt\b[^>]*>/g) ?? []).map((tag) => [xmlAttr(tag, "numFmtId"), decodeXml(xmlAttr(tag, "formatCode") ?? "")]));
+  const styles = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(xml)?.[1] ?? "";
+  return (styles.match(/<xf\b[^>]*>/g) ?? []).map((tag) => custom.get(xmlAttr(tag, "numFmtId")) ?? "");
+}
+
+export type XlsxSheet = { name: string; table: string[][] | null; formats: Record<number, Record<number, string>> };
+
+/**
+ * Las primeras 10 hojas visibles de un .xlsx; `numeric` reescribe las celdas numéricas y `formats` trae su formato
+ * (por fila y columna). Entre todas no pasan del tope de una parte. Una hoja que no se puede leer queda sin tabla;
+ * si ninguna se puede, se informa el error.
+ */
+export function parseXlsxSheets(buffer: Buffer, numeric: (value: string) => string): XlsxSheet[] {
+  const { sheets, read, shared } = openXlsx(buffer);
+  const strings = shared();
+  const codes = numberFormats(read("xl/styles.xml") ?? "");
+  const visible = sheets.filter((sheet) => !sheet.hidden);
+  let total = 0;
+  let failure: UserError | undefined;
+  const list = (visible.length ? visible : [{ name: "", target: FIRST_SHEET }]).slice(0, 10).map(({ name, target }): XlsxSheet => {
+    const formats: XlsxSheet["formats"] = {};
+    try {
+      const xml = read(target ?? FIRST_SHEET);
+      if (xml === undefined) throw noSheet();
+      total += xml.length;
+      if (total > MAX_PART_BYTES) throw tooBig();
+      const table = parseSheet(xml, strings, (value, style, row, col) => {
+        if (codes[style]) (formats[row] ??= {})[col] = codes[style];
+        return numeric(value);
+      });
+      return { name, table, formats };
+    } catch (error) {
+      if (!(error instanceof UserError)) throw error;
+      failure ??= error;
+      return { name, table: null, formats };
+    }
+  });
+  if (failure && list.every((sheet) => !sheet.table)) throw failure;
+  return list;
 }
 
 /* ---------- Mapeo de columnas ---------- */

@@ -52,6 +52,7 @@ export const PERMISOS = {
   "/pacientes": "equipo",
   "/pacientes/nuevo": "equipo",
   "/pacientes/importar": "dueno",
+  "/ajustes/precios/importar": "dueno",
   "/pacientes/[id]": "equipo",
   "/pacientes/[id]/editar": "equipo",
   "/pacientes/[id]/archivos": "clinico",
@@ -112,6 +113,8 @@ export const PERMISOS = {
   resolveCallAction: "equipo",
   previewImportAction: "dueno",
   commitImportAction: "dueno",
+  leerPreciosAction: "dueno",
+  guardarPreciosAction: "dueno",
 
   // Acciones: clínica
   saveProfileAction: "clinico",
@@ -183,6 +186,7 @@ export const PERMISOS = {
   "GET /api/gastos/[id]": "dueno",
   "GET /api/pacientes/exportar": "dueno",
   "GET /api/pacientes/plantilla": "dueno",
+  "GET /api/precios/exportar": "dueno",
   "GET /api/relacion": "dueno",
   "GET /api/reportes": "dueno",
 } as const satisfies Record<string, Quien>;

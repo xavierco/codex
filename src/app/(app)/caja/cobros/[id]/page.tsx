@@ -77,6 +77,7 @@ export default async function ChargePage({ params }: { params: Promise<{ id: str
       {balance > 0 && (
         <section className="card stack no-print">
           <h2>Registrar pago</h2>
+          <p className="muted small">Para abonos o pagos posteriores de este cobro.</p>
           <PaymentForm action={addPaymentAction.bind(null, charge.id)} balance={balance} today={today} tasa={tasa!} />
         </section>
       )}

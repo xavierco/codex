@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { login, setupClinic, userBySession } from "@/lib/accounts";
 import { closeDb, sql } from "@/lib/db";
-import { enqueueCancel, enqueueDue } from "@/lib/whatsapp/queue";
+import { enqueueCancel, enqueueDue, runTick } from "@/lib/whatsapp/queue";
 
 const PASSWORD = "clave-de-prueba-1";
 const HOUR = 3_600_000;
@@ -184,5 +184,63 @@ describe("enqueueCancel", () => {
     const a = await appt(p.id, new Date(Date.now() + 24 * HOUR), "Cancelada");
     await sentReminder(a, p.id, p.wa);
     expect(await enqueueCancel(a)).toBe(0);
+  });
+});
+
+describe("la lista de prueba también manda al enviar", () => {
+  /** Un día posterior al reloj real (la cola marca «listo para salir» con la hora real), a las 11:00 de Caracas. */
+  const manana = () => {
+    const d = new Date(Date.now() + 30 * 24 * HOUR);
+    d.setUTCHours(15, 0, 0, 0);
+    return d;
+  };
+  /** Un recordatorio en cola y una «cancelada» nacida de otro ya enviado, ambos encolados sin lista. */
+  async function dosEnCola(now: Date) {
+    const at = new Date(now.getTime() + 24 * HOUR);
+    const uno = await patient();
+    const otro = await patient();
+    const conRecordatorio = await appt(uno.id, at);
+    const cancelada = await appt(otro.id, at);
+    expect(await enqueueDue(now)).toEqual({ r24: 2, r2: 0 });
+    await sql("update wa_outbound set status='sent', sent_at=$2::timestamptz where appointment_id=$1", [cancelada, new Date(now.getTime() - 2 * HOUR).toISOString()]);
+    await sql("update appointments set status='Cancelada' where id=$1", [cancelada]);
+    expect(await enqueueCancel(cancelada)).toBe(1);
+    return { uno, otro, conRecordatorio, cancelada };
+  }
+  const estados = async (a: string) => (await outboundFor(a)).map((r) => `${r.kind}:${r.status}`);
+
+  it("lista sin definir: salen como siempre", async () => {
+    const now = manana();
+    const c = await dosEnCola(now);
+    expect((await runTick(now)).sent).toBe(2);
+    expect(await estados(c.conRecordatorio)).toEqual(["r24:sent"]);
+    expect(await estados(c.cancelada)).toEqual(["cancel:sent", "r24:sent"]);
+  });
+
+  it("una fila ya encolada a un número fuera de la lista no sale", async () => {
+    const now = manana();
+    const c = await dosEnCola(now);
+    vi.stubEnv("WHATSAPP_TEST_ALLOWLIST", c.otro.wa);
+    expect(await runTick(now)).toMatchObject({ sent: 1, skipped: 1, failed: 0 });
+    expect(await estados(c.conRecordatorio)).toEqual(["r24:skipped"]);
+    expect(await estados(c.cancelada)).toEqual(["cancel:sent", "r24:sent"]);
+  });
+
+  it("«cita cancelada» de un recordatorio anterior a un número fuera de la lista no sale", async () => {
+    const now = manana();
+    const c = await dosEnCola(now);
+    vi.stubEnv("WHATSAPP_TEST_ALLOWLIST", c.uno.wa);
+    expect(await runTick(now)).toMatchObject({ sent: 1, skipped: 1 });
+    expect(await estados(c.conRecordatorio)).toEqual(["r24:sent"]);
+    expect(await estados(c.cancelada)).toEqual(["cancel:skipped", "r24:sent"]);
+  });
+
+  it("lista vacía: no se envía a nadie", async () => {
+    const now = manana();
+    const c = await dosEnCola(now);
+    vi.stubEnv("WHATSAPP_TEST_ALLOWLIST", "");
+    expect(await runTick(now)).toMatchObject({ sent: 0, skipped: 2 });
+    expect(await estados(c.conRecordatorio)).toEqual(["r24:skipped"]);
+    expect(await estados(c.cancelada)).toEqual(["cancel:skipped", "r24:sent"]);
   });
 });

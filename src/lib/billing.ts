@@ -1,14 +1,13 @@
 import { audit, newId, User, UserError } from "./core";
 import { requireAdmin, requireCaja } from "./permisos";
 import { Query, sql, transaction } from "./db";
-import { bsFromUsd, Currency, formatBs, formatRate, formatUsd, methodOf, parseCents, parseRate, usdFromBs } from "./money";
+import { bsFromUsd, Currency, formatBs, formatRate, formatUsd, methodOf, parseCents, parseRate, enUsd, saldoDe, seExcede } from "./money";
 import { datosDe, doctorDe } from "./doctors";
 import { getPatient } from "./patients";
 import { fechaValorDe, rateFor, tasaDelDia } from "./rates";
 import { dateKey, formatDate, isDateKey } from "./time";
-
-/** Saldos de uno o dos céntimos son redondeo de la tasa, no deuda. */
-const DUST = 2;
+import { porNombre } from "./lista-precios";
+import { clave, nombreLimpio } from "./precios";
 
 export type Item = { name: string; usd_cents: number; bs_cents: number };
 export type Charge = {
@@ -23,8 +22,7 @@ export type Payment = {
   usd_cents: number; bs_cents: number; reference: string; voided: string | null;
 };
 
-export const balanceOf = (charge: Charge) =>
-  charge.voided || charge.total_usd_cents - charge.paid_usd_cents <= DUST ? 0 : charge.total_usd_cents - charge.paid_usd_cents;
+export const balanceOf = (charge: Charge) => (charge.voided ? 0 : saldoDe(charge.total_usd_cents, charge.paid_usd_cents));
 
 /** Fecha de una operación: hoy o antes, nunca futura. */
 export function operationDate(value: string | undefined): string {
@@ -98,10 +96,10 @@ async function insertPayment(query: Query, user: User, charge: Charge, input: Pa
   const day = operationDate(input.date);
   const rate = await operationRate(user, day, input.rate, query);
   // Se calculan una vez y quedan guardados: lo cobrado nunca se recalcula.
-  const usd = method.currency === "USD" ? amount : usdFromBs(amount, rate);
+  const usd = enUsd(amount, method.currency, rate);
   const bs = method.currency === "VES" ? amount : bsFromUsd(amount, rate);
   const balance = balanceOf(charge);
-  if (usd > balance + DUST * 3) throw new UserError(`El pago (${formatUsd(usd)}) supera el saldo de ${formatUsd(balance)}.`);
+  if (seExcede(usd, balance)) throw new UserError(`El pago (${formatUsd(usd)}) supera el saldo de ${formatUsd(balance)}.`);
   const id = newId("pag");
   await query(
     `insert into payments (id, clinic_id, charge_id, on_date, method, currency, amount_cents, rate, usd_cents, bs_cents, reference, created_by)
@@ -240,8 +238,11 @@ export type Service = { id: string; name: string; price_usd_cents: number };
 export async function listServices(user: User): Promise<Service[]> {
   requireCaja(user);
   const rows = await sql<Service>("select id, name, price_usd_cents from services where clinic_id=$1 and active order by name", [user.clinicId]);
-  return rows.map((r) => ({ ...r, price_usd_cents: number(r.price_usd_cents) }));
+  return rows.map((r) => ({ ...r, price_usd_cents: number(r.price_usd_cents) })).sort(porNombre);
 }
+
+/** Candado por consultorio: agregar a mano e importar a la vez no repiten un tratamiento. */
+export const lockPrices = (query: Query, user: User) => query("select pg_advisory_xact_lock(hashtext($1))", [`precios:${user.clinicId}`]);
 
 export function addService(user: User, name: string, price: string) {
   requireAdmin(user);
@@ -249,6 +250,10 @@ export function addService(user: User, name: string, price: string) {
   const cents = parseCents(price);
   if (label.length < 2 || !cents) throw new UserError("Escriba el nombre y el precio en USD.");
   return transaction(async (query) => {
+    await lockPrices(query, user);
+    const actuales = await query<Service>("select id, name, price_usd_cents from services where clinic_id=$1 and active", [user.clinicId]);
+    const hay = actuales.find((s) => clave(nombreLimpio(s.name)) === clave(nombreLimpio(label)));
+    if (hay) throw new UserError(`«${hay.name}» ya está en la lista (${formatUsd(Number(hay.price_usd_cents))}). Para cambiar su precio, quítelo y agréguelo de nuevo, o impórtelo.`);
     const id = newId("srv");
     await query("insert into services (id, clinic_id, name, price_usd_cents) values ($1,$2,$3,$4)", [id, user.clinicId, label, cents]);
     await audit(query, user, "precio_agregado", "service", id);

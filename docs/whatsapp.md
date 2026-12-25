@@ -15,7 +15,10 @@ Recordatorios de cita por WhatsApp con botones de respuesta. Por defecto está a
 | `WHATSAPP_APP_SECRET` | Secreto de la app de Meta; valida la firma `X-Hub-Signature-256` del webhook. Secreto. |
 | `WHATSAPP_VERIFY_TOKEN` | Token de verificación del webhook (paso `hub.verify_token`). Secreto. |
 | `WHATSAPP_CRON_SECRET` | Secreto del tick periódico (`Authorization: Bearer ...`). Secreto. |
-| `WHATSAPP_TEST_ALLOWLIST` | Lista de teléfonos permitidos durante las pruebas; solo se envía a ellos. |
+| `WHATSAPP_TEST_ALLOWLIST` | Lista de teléfonos permitidos durante las pruebas (separados por comas). Definida, aunque esté vacía, solo se envía a ellos: vacía = a nadie. Se comprueba al encolar y otra vez al enviar. |
+| `WHATSAPP_TEMPLATE_LANG` | Idioma de las plantillas de recordatorio (por defecto `es`). Debe coincidir con el aprobado en Meta. El `compose.yml` de producción no la pasa: allí es siempre `es`. |
+| `SUPPORT_WHATSAPP_ENABLED` | `true` para avisar de las solicitudes de soporte por WhatsApp (plantillas `soporte_respuesta` y `soporte_falta_info`). Apagada por defecto. |
+| `WHATSAPP_WABA_ID` | ID de la cuenta de WhatsApp Business. La app no la usa: solo el guion del piloto, para consultar las plantillas (si falta, intenta sacarlo del token). |
 
 Los secretos no van en el repositorio: se configuran en el entorno de la app.
 
@@ -27,11 +30,18 @@ Los secretos no van en el repositorio: se configuran en el entorno de la app.
 
 ## Tick cada 5 minutos (cron del host)
 
-Ejecutar el tick desde el host con curl. Sustituir el secreto por el valor real de `WHATSAPP_CRON_SECRET` (no escribirlo en el repositorio):
+En producción la app **no** escucha en `127.0.0.1`: la dirección es la que responda `docker compose port app 3000` en `/opt/odonto` (la IP privada de Tailscale). El secreto va en un archivo que solo lee root (modo 600), nunca en la línea de comandos, porque se vería con `ps`:
 
 ```
-*/5 * * * * curl -fsS -X POST -H "Authorization: Bearer <WHATSAPP_CRON_SECRET>" http://127.0.0.1:3000/api/internal/whatsapp/tick >/dev/null 2>&1
+# /opt/odonto/whatsapp-cron.conf  (root, 600)
+url = "http://<dirección:puerto>/api/internal/whatsapp/tick"
+header = "Authorization: Bearer <WHATSAPP_CRON_SECRET>"
+
+# /etc/cron.d/odonto-whatsapp
+*/5 * * * * root curl -fsS -X POST -K /opt/odonto/whatsapp-cron.conf >/dev/null 2>&1
 ```
+
+El guion `encender-piloto.sh` del piloto instala esto y además guarda los contadores en un registro.
 
 ## Plantillas (para aprobar en Meta)
 

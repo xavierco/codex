@@ -395,6 +395,30 @@ button.slot-chip { cursor: pointer; }
 .tone-3 { background: #efe9fd; color: #5b3fae; }
 .chevron { color: #a5b4c5; }
 .line { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+/* Lista de precios (cobro y Ajustes): una fila por tratamiento, precio a la derecha. */
+.precios { flex: none; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+/* Listas largas: su propio desplazamiento (unas 5 o 6 filas), para que el resto de la pantalla quede a mano. */
+.precios.larga { height: 17rem; overflow: auto; }
+.precio { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; width: 100%; min-height: 46px; margin: 0; padding: 6px 14px; border: 0; border-bottom: 1px solid var(--line); font-size: .95rem; }
+.precio:last-child { border-bottom: 0; }
+button.precio { flex-wrap: nowrap; background: transparent; color: inherit; font-family: inherit; line-height: 1.3; text-align: left; cursor: pointer; }
+button.precio:hover, button.precio:active { background: var(--brand-soft); }
+button.precio.puesto { background: var(--brand-soft); }
+button.precio:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.precio .nombre { flex: 1; min-width: 0; overflow-wrap: break-word; hyphens: auto; }
+.precio .cifra { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.precio .marca { color: var(--brand-dark); font-weight: 700; font-size: .85rem; white-space: nowrap; }
+/* En Ajustes hay además «Quitar»: se aprieta a los lados para que el nombre no se parta. */
+div.precio { column-gap: 6px; padding: 2px 4px 2px 10px; }
+div.precio .nombre { padding-block: 4px; }
+div.precio .button { padding-inline: 4px; }
+div.precio .notice { flex-basis: 100%; }
+/* «Todo: …», la forma fácil de poner el pago completo. */
+.actions.atajo { flex-direction: row-reverse; justify-content: flex-start; }
+.button.todo { border: 2px solid var(--brand); font-weight: 700; }
+/* Cada línea del cobro: en el teléfono el concepto va entero, y debajo el precio con «Quitar». */
+.row.concepto > .button { flex: none; }
+@media (max-width: 599px) { .row.concepto > :first-child { flex-basis: 100%; } }
 summary { cursor: pointer; font-weight: 700; min-height: 32px; }
 details > form { margin-top: 10px; }
 dl { margin: 0; display: flex; flex-direction: column; gap: 6px; }

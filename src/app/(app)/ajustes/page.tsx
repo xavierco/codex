@@ -4,6 +4,7 @@ import { addServiceAction, fiscalDataAction, removeServiceAction } from "@/app/m
 import { hoursAction } from "@/app/reminder-actions";
 import AccountSection from "@/components/AccountSection";
 import ActionForm from "@/components/ActionForm";
+import Buscable from "@/components/Buscable";
 import Icon from "@/components/Icon";
 import LogoField from "@/components/LogoField";
 import { fiscalData, listServices } from "@/lib/billing";
@@ -103,15 +104,25 @@ export default async function SettingsPage() {
           </div>
         </ActionForm>
       </section>
-      <section className="card stack">
+      <section className="card stack" id="precios">
         <h2>Lista de precios</h2>
-        <p className="muted">Aparecen como botones al hacer un cobro.</p>
-        {services.map((s) => (
-          <div className="line" key={s.id}>
-            <span>{s.name} · {formatUsd(s.price_usd_cents)}</span>
-            <ActionForm action={removeServiceAction.bind(null, s.id)} submit="Quitar" className="inline" buttonClass="button ghost" />
-          </div>
-        ))}
+        <p className="muted">Aparecen en esta lista al hacer un cobro.</p>
+        <div className="actions">
+          <Link className="button" href="/ajustes/precios/importar">Importar</Link>
+          <a className="button" href="/api/precios/exportar?formato=excel">Exportar Excel</a>
+          <a className="button" href="/api/precios/exportar?formato=csv">Exportar CSV</a>
+        </div>
+        <Buscable items={services.map((s) => ({
+          id: s.id,
+          texto: s.name,
+          nodo: (
+            <div className="precio">
+              <span className="nombre">{s.name}</span>
+              <span className="cifra">{formatUsd(s.price_usd_cents)}</span>
+              <ActionForm action={removeServiceAction.bind(null, s.id)} submit="Quitar" className="inline" buttonClass="button ghost" />
+            </div>
+          ),
+        }))} />
         <ActionForm action={addServiceAction} submit="Agregar a la lista" resetOnOk>
           <div className="row">
             <label>Tratamiento <input name="name" required /></label>

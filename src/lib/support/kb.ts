@@ -86,6 +86,14 @@ export const KB: Entrada[] = [
     respuesta: "Solo el odontólogo, en «Ajustes», en «Importar y exportar pacientes».\n1. Pulsa «Importar», baja «Descargar plantilla Excel» y llénala.\n2. Elige el archivo y pulsa «Revisar archivo»; luego confirma la importación (máximo 2000 pacientes y 2 MB).\nPara sacar la lista usa «Exportar Excel» o «Exportar CSV».",
   },
   {
+    id: "precios_excel",
+    titulo: "Importar y exportar la lista de precios",
+    palabras: ["lista de precios", "importar la lista de precios", "exportar la lista de precios", "importar precios", "exportar precios", "importar mis precios", "subir precios", "cargar precios", "precios en excel", "precios desde excel", "plantilla de precios"],
+    respuesta: "Solo el odontólogo o un Admin, en «Ajustes», en «Lista de precios». La lista es en dólares y al importar no se quita ningún tratamiento.\n1. Pulsa «Importar» y usa tu Excel o CSV, o llena el de «Descargar plantilla».\n2. Pulsa «Revisar archivo», comprueba las columnas y la vista previa, y pulsa «Guardar».\n3. Para sacar la lista usa «Exportar Excel» o «Exportar CSV».",
+    asistente: "La lista de precios la importa o exporta el odontólogo o un Admin.",
+    asistencial: "La lista de precios la importa o exporta el odontólogo o un Admin.",
+  },
+  {
     id: "medicos",
     titulo: "Varios médicos en el consultorio",
     palabras: ["medico", "medicos", "doctor", "doctora", "doctores", "otro odontologo", "atendido por", "especialista", "asistencial", "rol admin", "invitacion", "clave temporal", "reenviar"],
@@ -233,7 +241,7 @@ export const KB: Entrada[] = [
     id: "cobrar",
     titulo: "Registrar un cobro",
     palabras: ["cobrar", "nuevo cobro", "registrar cobro", "hacer un cobro", "registro un cobro"],
-    respuesta: "1. En «Caja», pulsa «Nuevo cobro» y busca al paciente.\n2. Agrega los conceptos en USD («+ Otro concepto») y revisa la tasa.\n3. Llena «Pago recibido ahora» si paga ya, y pulsa «Guardar cobro».\nSi dejas el pago vacío, queda por cobrar.",
+    respuesta: "1. En «Caja», pulsa «Nuevo cobro» y busca al paciente.\n2. Agrega los conceptos en USD («+ Otro concepto») y revisa la tasa.\n3. Si paga ya, llena «Pago recibido ahora» o toca «Todo», y pulsa el botón que dice «Guardar cobro pagado», «Guardar con abono» o «Guardar sin pago».\nSi dejas el pago vacío, queda por cobrar.",
   },
   {
     id: "pagos_anular",

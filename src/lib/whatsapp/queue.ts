@@ -88,7 +88,7 @@ function allowlist(): Set<string> | null {
   );
 }
 
-/** Respuestas dentro de la ventana de 24 h: respetan el interruptor y la lista de prueba. */
+/** Antes de cualquier envío (cola y respuestas): el interruptor y la lista de prueba. */
 export function canReply(to: string): boolean {
   const allow = allowlist();
   return queueEnabled() && (!allow || allow.has(to));
@@ -211,6 +211,9 @@ async function processRow(row: WaRow, now: Date, res: TickResult): Promise<Outco
   } catch {
     return skip();
   }
+
+  // La lista se mira otra vez al salir: la fila pudo encolarse antes de ponerla, o copiar el número de un envío anterior.
+  if (!canReply(row.to_phone)) return skip();
 
   const result = await sendTemplate(payload);
   if (result.ok) {
