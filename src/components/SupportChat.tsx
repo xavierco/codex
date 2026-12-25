@@ -9,7 +9,7 @@ import TextoChat from "@/components/TextoChat";
 import { bloques, CLAVE_AYUDA, opcionesDe, saludoConsulta, saludoCordial, separadorConsulta } from "@/lib/support/forma";
 
 /** «corte» y «cortesia» marcan una consulta nueva; en ellos el texto es solo la hora. */
-type Mensaje = { id: string; de: "usuario" | "ayuda" | "equipo" | "corte" | "cortesia"; texto: string; alAbrir?: true; solicitud?: string; revision?: true };
+type Mensaje = { id: string; de: "usuario" | "ayuda" | "equipo" | "corte" | "cortesia"; texto: string; alAbrir?: true; solicitud?: string; revision?: true; dicho?: string };
 type Revision = { texto: string; estado: string; claves: string[]; chatId?: string; actualizar?: true };
 type Caso = { numero: string; estado: string; hora: string; abierto: boolean };
 type Respuestas = { sinLeer: number; chatId: string | null; mensajes: Mensaje[]; caso: Caso | null };
@@ -333,9 +333,10 @@ export default function SupportChat({ usuario, nombre, v }: { usuario: string; n
   }, []);
 
   // Al abrir con historial: si es una consulta nueva, separador y bienvenida corta debajo de lo antiguo (una sola vez).
+  const consultaRef = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
     if (!abierto || !chatRef.current) return;
-    void fetch(`/api/soporte/respuestas?chat=${encodeURIComponent(chatRef.current)}`, { credentials: "same-origin", cache: "no-store" })
+    consultaRef.current = fetch(`/api/soporte/respuestas?chat=${encodeURIComponent(chatRef.current)}`, { credentials: "same-origin", cache: "no-store" })
       .then(async (res) => {
         const datos = res.ok ? await leerCuerpo(res) : {};
         if (!datos.nueva) return;
@@ -346,13 +347,14 @@ export default function SupportChat({ usuario, nombre, v }: { usuario: string; n
   }, [abierto]);
 
   /**
-   * Autodiagnóstico. Sin conversación, el resultado va en la bienvenida; con una en curso no se vuelve a saludar y solo se
-   * añade si hay una falla que no se había dicho (o si se pidió con «Revisar de nuevo»).
+   * Autodiagnóstico. El resultado va en la bienvenida (la de la conversación o la de una consulta nueva); con una en
+   * curso no se vuelve a saludar y solo se añade si hay una falla que no se había dicho (o si se pidió).
    */
   async function revisar(pedido: boolean) {
     revisadoRef.current = Date.now();
     setRevisando(true);
-    const r = await pedirRevision(v, chatRef.current);
+    setRevision(null);
+    const [r] = await Promise.all([pedirRevision(v, chatRef.current), consultaRef.current]);
     setRevisando(false);
     setRevision(r);
     if (r.chatId && !chatRef.current) {
@@ -366,7 +368,16 @@ export default function SupportChat({ usuario, nombre, v }: { usuario: string; n
       sessionStorage.setItem(marcaAvisado, r.claves.join(","));
     } catch {}
     const nuevo = r.claves.some((c) => !avisado.includes(c));
-    setMensajes((prev) => (prev.length && (pedido || nuevo) ? [...prev, { id: nuevoId(), de: "ayuda", texto: r.texto, revision: true }] : prev));
+    setMensajes((prev) => {
+      const ultimo = prev.at(-1);
+      if (!ultimo) return prev;
+      // Consulta nueva en la que aún no se ha hablado: su saludo es el resultado.
+      if (ultimo.de === "cortesia" && ultimo.alAbrir) {
+        const sigue = ultimo.solicitud && !r.claves.length ? ` Tu solicitud n.º ${ultimo.solicitud} sigue abierta.` : "";
+        return [...prev.slice(0, -1), { ...ultimo, dicho: `Hola${nombre ? `, ${nombre}` : ""}. ${r.texto}${sigue}` }];
+      }
+      return pedido || nuevo ? [...prev, { id: nuevoId(), de: "ayuda", texto: r.texto, revision: true }] : prev;
+    });
   }
 
   useEffect(() => {
@@ -543,7 +554,7 @@ export default function SupportChat({ usuario, nombre, v }: { usuario: string; n
                   <li key={m.id} className="support-corte" data-marca>{separadorConsulta(new Date(m.texto))}</li>
                 ) : m.de === "cortesia" ? (
                   <li key={m.id} className="support-item" data-marca>
-                    <div className="support-msg ayuda">{m.alAbrir ? saludoCordial(nombre, new Date(m.texto), m.solicitud) : saludoConsulta(nombre, new Date(m.texto))}</div>
+                    <div className="support-msg ayuda">{m.dicho ? <TextoChat texto={m.dicho} /> : m.alAbrir ? saludoCordial(nombre, new Date(m.texto), m.solicitud) : saludoConsulta(nombre, new Date(m.texto))}</div>
                   </li>
                 ) : (
                   <li key={m.id} className="support-item">
