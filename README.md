@@ -45,15 +45,28 @@ Pestaña junto al odontograma, con sus mismos permisos. 6 sitios por diente: son
 
 - **Caja → Tasa BCV:** se actualiza sola desde bcv.org.ve (al arrancar y cada 30 minutos), sin pisar una escrita a mano; «Actualizar ahora» la consulta en el momento y si no hay internet o la página cambia, se escribe a mano. Cada cobro y pago guarda la tasa del día y los Bs de ese momento.
 - **La app no emite facturas.** En cada cobro copie los datos al portal del SENIAT o a su medio autorizado y anote el número y control que le asigne.
-- Cobros, pagos y gastos no se editan ni se borran: se anulan con un motivo (solo el odontólogo).
+- Cobros, pagos y gastos no se editan ni se borran: se anulan con un motivo (solo el odontólogo o un Admin).
 - **Caja → Gastos y compras:** guarde cada compra con foto o PDF del soporte.
 - **Papeleo → Relación del mes:** el paquete .zip trae el Excel (ventas, compras y detalle) y los soportes. Para PDF use «Imprimir o guardar PDF».
 - **Papeleo:** fechas por cumplir y documentos con vencimiento. Las fechas propuestas salen de `docs/01-obligaciones-venezuela.md`; confírmelas con su contador.
 - La asistente cobra, registra pagos, la tasa y el número de factura, y ve quién debe (y los cobros de un paciente en su ficha, «Ver cobros»). No ve lo recibido hoy, la deuda total, los cobros del mes, los gastos, Papeleo ni las relaciones, y no puede anular.
 
+## Usuarios y roles
+
+Cada persona entra con su propio usuario. El dueño o un Admin los agregan en **Usuarios**.
+
+| Usuario | Qué ve |
+|---|---|
+| Odontólogo (el dueño) | Todo. |
+| Admin (médico) | Lo mismo que el dueño: ingresos, Caja, gastos, Reportes, Papeleo, usuarios y ajustes. |
+| Asistencial (médico) | Solo lo clínico: agenda, pacientes, historia, odontograma, periodontograma, archivos, consentimientos y remisiones. No ve montos. |
+| Asistente | Agenda, pacientes y Caja (con los límites de «Cobros y papeleo»). No ve la historia clínica, archivos, firmas, Reportes ni Papeleo. Puede subir historia en papel, sin verla después. |
+
+La clave temporal que llega por correo al invitar vence en 48 horas; la de **Usuarios → Dar contraseña temporal**, en 24. Con cualquiera de las dos, al entrar se crea una contraseña propia.
+
 ## Varios médicos
 
-Hay dos usuarios: el dueño (odontólogo) y la asistente. Los otros médicos no tienen usuario: el dueño los lleva en **Ajustes → Médicos** (nombre, especialidad, activo o inactivo).
+Los médicos (nombre, especialidad, rol, activo o inactivo) se llevan en **Usuarios**. Uno que todavía no tenga usuario lo recibe con **Darle usuario**.
 
 - Con dos o más médicos activos, la cita pide «Médico», y la evolución, el cobro y el periodontograma «Atendido por». La agenda filtra y colorea por médico, y el choque de horario se mira por médico. Con uno solo no aparece nada de esto.
 - Lo escrito queda firmado y auditado por el usuario que lo escribe; el médico elegido es solo «Atendido por».
@@ -63,19 +76,27 @@ Hay dos usuarios: el dueño (odontólogo) y la asistente. Los otros médicos no 
 
 ## Recordatorios y «Tu mañana»
 
-- **La app no envía nada sola.** Prepara el mensaje y abre WhatsApp; usted pulsa enviar allí. Úsela en el teléfono (o WhatsApp Web) del consultorio.
+- **En el modo asistido (el de siempre) la app no envía nada sola.** Prepara el mensaje y abre WhatsApp; usted pulsa enviar allí. Úsela en el teléfono (o WhatsApp Web) del consultorio.
 - Solo se ofrece WhatsApp si el paciente aceptó (casilla en su ficha, o el botón «Aceptó WhatsApp»). Los mensajes no llevan el motivo de la cita.
 - Recordatorios: un día antes (no si la cita se creó con menos de 24 h) y 2 horas antes. La agenda avisa cuántos hay por enviar mientras esté abierta; no llegan notificaciones con la app cerrada.
 - «Abierto en WhatsApp» significa que se abrió el mensaje, no que se haya entregado.
 - **Tu mañana** (botón en la agenda): el próximo día con citas, quién falta por confirmar, quién no llegó y quién quedó sin nueva cita.
 - **Reprogramar** propone huecos libres según **Ajustes → Horario de atención**, sin feriados nacionales.
 
+## WhatsApp: asistido, simulado y real
+
+- **Asistido** (así viene): la app escribe el mensaje y abre WhatsApp; usted pulsa enviar. No necesita cuentas ni configuración.
+- **Simulado** (`WHATSAPP_ENABLED=true` con `WHATSAPP_MODE=dryrun`, el valor por defecto): los recordatorios automáticos se programan y registran como si salieran, pero **no se envía nada a Meta**. Sirve para probar, junto con `scripts/wa-sim.mjs`, que imita las respuestas.
+- **Real** (`WHATSAPP_ENABLED=true` y `WHATSAPP_MODE=live`): envía de verdad y recibe respuestas. Necesita cuenta de Meta, plantillas aprobadas, un webhook público y la tarea periódica que despacha la cola. Apagado por defecto.
+
+Las variables y el paso a real están en [docs/whatsapp.md](docs/whatsapp.md).
+
 ## Seguimiento
 
 Botón **Seguimiento** en la agenda.
 
 - **Sin control reciente:** quién lleva 6, 12 o 24 meses sin venir y sin cita. La invitación solo se ofrece a quien aceptó WhatsApp y no se repite en 90 días. «No escribirle más» lo saca de la lista.
-- La conexión automática con WhatsApp Business y la recepción con IA quedan para después de un piloto: necesitan cuentas de pago y un servidor público.
+- La conexión automática con WhatsApp Business (modo real) está hecha y viene apagada: necesita una cuenta de pago y un servidor público. La recepción con IA queda para después de un piloto.
 - El registro de llamadas perdidas está construido pero apagado (`MISSED_CALLS` en `src/lib/features.ts`).
 
 ## Ayuda sin sesión (ingreso)
