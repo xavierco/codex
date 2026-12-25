@@ -10,13 +10,16 @@ import { hasUsers } from "@/lib/accounts";
 import { correoActivo } from "@/lib/mail";
 import { currentUser } from "@/lib/session";
 import PasskeyLogin from "@/components/PasskeyLogin";
+import { temaActual } from "@/lib/tema-actual";
+import { temaInfo } from "@/lib/temas";
 
 export const dynamic = "force-dynamic";
 
 export default async function LoginPage() {
   if (!(await hasUsers())) redirect("/inicio");
   if (await currentUser()) redirect("/");
-  return (
+  const tema = await temaActual();
+  const formulario = (
     <main className="page narrow-page">
       <Brand />
       <h1>Ingresar</h1>
@@ -27,5 +30,15 @@ export default async function LoginPage() {
       <IrASoporte />
       <SiteFooter />
     </main>
+  );
+  if (tema === "white") return formulario;
+  return (
+    <div className="t-ingreso">
+      {formulario}
+      <aside className="t-portada">
+        <p className="t-lema">{temaInfo(tema).lema}</p>
+        <p>Agenda, historia clínica, odontograma y caja en un solo lugar.</p>
+      </aside>
+    </div>
   );
 }

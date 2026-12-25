@@ -11,6 +11,7 @@ import { version } from "@/lib/version";
 import { hasLogo } from "@/lib/logo";
 import { shortName } from "@/lib/messages";
 import { requireUser } from "@/lib/session";
+import { temaActual } from "@/lib/tema-actual";
 import { puede, ROL_NOMBRE } from "@/lib/permisos";
 import { logoutAction } from "../actions";
 
@@ -20,6 +21,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const user = await requireUser();
   const roleLabel = ROL_NOMBRE[user.role];
   const logo = await hasLogo(user.clinicId);
+  const conTema = (await temaActual()) !== "white";
   // Un nombre largo, o con una palabra muy larga, baja de tamaño para no partirse.
   const nombreLargo = user.clinicName.length > 28 || user.clinicName.split(/\s+/).some((palabra) => palabra.length > 14);
   return (
@@ -63,7 +65,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             </form>
           </header>
         </div>
-        <Nav ocultos={(["/caja", "/reportes", "/papeleo", "/usuarios"] as const).filter((ruta) => !puede(user, ruta))} />
+        <Nav muelita={conTema} ocultos={(["/caja", "/reportes", "/papeleo", "/usuarios"] as const).filter((ruta) => !puede(user, ruta))} />
+        {conTema && <p className="t-powered">Powered by Citadent</p>}
         </div>
       </aside>
       <main className="page">{children}<SiteFooter /></main>

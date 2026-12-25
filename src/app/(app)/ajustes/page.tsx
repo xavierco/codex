@@ -3,6 +3,7 @@ import { removeLogoAction, setLogoNameAction, uploadLogoAction } from "@/app/act
 import { addServiceAction, fiscalDataAction, removeServiceAction } from "@/app/money-actions";
 import { hoursAction } from "@/app/reminder-actions";
 import AccountSection from "@/components/AccountSection";
+import Apariencia from "@/components/Apariencia";
 import ActionForm from "@/components/ActionForm";
 import Buscable from "@/components/Buscable";
 import Icon from "@/components/Icon";
@@ -13,6 +14,7 @@ import { hasLogo } from "@/lib/logo";
 import { formatUsd } from "@/lib/money";
 import { getHours, WEEKDAYS } from "@/lib/schedule";
 import { requirePermiso } from "@/lib/guardas";
+import { temaActual } from "@/lib/tema-actual";
 
 export default async function SettingsPage() {
   const user = await requirePermiso("/ajustes");
@@ -29,6 +31,7 @@ export default async function SettingsPage() {
   const services = await listServices(user);
   const hours = await getHours(user);
   const logo = await hasLogo(user.clinicId);
+  const tema = await temaActual();
   const subirLogo = (
     <ActionForm action={uploadLogoAction} submit="Subir logo" resetOnOk>
       <LogoField />
@@ -65,6 +68,11 @@ export default async function SettingsPage() {
             </details>
           </>
         )}
+      </section>
+      <section className="card stack" id="apariencia">
+        <h2>Apariencia</h2>
+        <p className="muted">Cambia los colores y la disposición para todo el consultorio. Lo impreso sale siempre igual.</p>
+        <Apariencia actual={tema} />
       </section>
       <AccountSection user={user} />
       <section className="card stack">

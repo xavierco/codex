@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment } from "react";
+import { type CSSProperties, Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import Icon, { IconName } from "@/components/Icon";
@@ -16,8 +16,27 @@ const ITEMS: { href: string; label: string; icon: IconName; tono: string; latera
   { href: "/ajustes", label: "Ajustes", icon: "gear", tono: "morado" },
 ];
 
+/** La muelita de los temas baja por el menú hasta la opción activa; solo se mueve al cambiar de sección. */
+function Muelita({ path }: { path: string }) {
+  const yo = useRef<HTMLSpanElement>(null);
+  const [sitio, setSitio] = useState<CSSProperties>();
+  useEffect(() => {
+    const menu = yo.current!.parentElement!;
+    const medir = () => {
+      const a = [...menu.querySelectorAll<HTMLElement>("a[aria-current]")].find((e) => e.offsetWidth > 0);
+      setSitio(a ? ({ "--x": `${a.offsetLeft}px`, "--y": `${a.offsetTop}px`, "--w": `${a.offsetWidth}px`, "--h": `${a.offsetHeight}px` } as CSSProperties) : undefined);
+    };
+    medir();
+    const vigia = new ResizeObserver(medir);
+    vigia.observe(menu);
+    return () => vigia.disconnect();
+  }, [path]);
+  // Sin sitio aún no se pinta: así la primera vez aparece en su lugar, sin recorrer el menú.
+  return <span ref={yo} className={sitio ? "muelita" : undefined} hidden={!sitio} style={sitio} aria-hidden="true" />;
+}
+
 /** `ocultos`: lo que este perfil no puede abrir (lo decide permisos.ts en el servidor). */
-export default function Nav({ ocultos }: { ocultos: string[] }) {
+export default function Nav({ ocultos, muelita }: { ocultos: string[]; muelita?: boolean }) {
   const path = usePathname();
   return (
     <nav className="nav">
@@ -33,6 +52,7 @@ export default function Nav({ ocultos }: { ocultos: string[] }) {
         if (item.href === "/ajustes" && path.startsWith("/usuarios")) return <Fragment key={item.href}>{enlace("active movil")}{enlace("lateral")}</Fragment>;
         return <Fragment key={item.href}>{enlace([active && "active", item.lateral && "lateral"].filter(Boolean).join(" "))}</Fragment>;
       })}
+      {muelita && <Muelita path={path} />}
     </nav>
   );
 }

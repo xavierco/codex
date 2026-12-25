@@ -162,6 +162,7 @@ export const PERMISOS = {
   uploadLogoAction: "dueno",
   removeLogoAction: "dueno",
   setLogoNameAction: "dueno",
+  setTemaAction: "dueno",
   addObligationAction: "dueno",
   suggestedAction: "dueno",
   completeObligationAction: "dueno",

@@ -25,7 +25,8 @@ import { LOGO_MESSAGE, MAX_LOGO_BYTES, removeLogo, saveLogo, setLogoShowName } f
 import type { Surface } from "@/lib/odontogram";
 import { createPatient, PatientInput, saveClinicalProfile, updatePatient } from "@/lib/patients";
 import { requirePermiso } from "@/lib/guardas";
-import { sessionToken, setSessionCookie, takeSessionCookie } from "@/lib/session";
+import { recordarTema, sessionToken, setSessionCookie, takeSessionCookie } from "@/lib/session";
+import { guardarTema } from "@/lib/tema";
 import type { Status } from "@/lib/statuses";
 import { markReviewed } from "@/lib/whatsapp/review";
 
@@ -426,6 +427,14 @@ export async function setLogoNameAction(_: FormState, form: FormData): Promise<F
   revalidatePath("/", "layout");
   revalidatePath("/ajustes");
   return { ok: "Preferencia guardada." };
+}
+
+export async function setTemaAction(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requirePermiso("setTemaAction");
+  const result = await attempt(async () => recordarTema(await guardarTema(user, text(form, "tema"))));
+  if (result.error !== undefined) return result;
+  revalidatePath("/", "layout");
+  return { ok: "Apariencia guardada." };
 }
 
 const repeated = (form: FormData) => {

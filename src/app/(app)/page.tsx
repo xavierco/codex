@@ -1,6 +1,7 @@
 import Link from "next/link";
 import AppointmentCard from "@/components/AppointmentCard";
 import ActionForm from "@/components/ActionForm";
+import AgendaTema, { inicioDeRejilla } from "@/components/AgendaTema";
 import AutoRefresh from "@/components/AutoRefresh";
 import EmailReminder from "@/components/EmailReminder";
 import AvisoTemporal from "@/components/AvisoTemporal";
@@ -18,6 +19,7 @@ import { dayVisits, dueReminders, messageData } from "@/lib/reminders";
 import { formatPhone } from "@/lib/patients";
 import { referrals } from "@/lib/referrals";
 import { requirePermiso } from "@/lib/guardas";
+import { temaActual } from "@/lib/tema-actual";
 import { BUSY } from "@/lib/statuses";
 import { dateKey, formatDay, formatTime, isDateKey } from "@/lib/time";
 import { type ReviewItem, reviewList } from "@/lib/whatsapp/review";
@@ -66,17 +68,48 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
 
   // La próxima cita de hoy que todavía no ha terminado.
   const next = day === today ? appointments.find((a) => ["Pendiente", "Confirmada", "En camino", "En sala"].includes(a.status) && new Date(a.ends_at) > now) : undefined;
-  const busy = await busyDays(user, weekStart(day), 7);
+  const tema = await temaActual();
+  // Los temas dibujan el mes entero; White, la semana.
+  const busy = tema === "white" ? await busyDays(user, weekStart(day), 7) : await busyDays(user, inicioDeRejilla(day), 42);
   // Datos para «Enviar recordatorio» en las citas que están por venir.
   const porVenir = (await dayVisits(user, day)).filter((v) => (v.status === "Pendiente" || v.status === "Confirmada") && v.starts_at > now);
   const recordar = new Map(await Promise.all(porVenir.map(async (visit) => [visit.id, { visit, data: await messageData(user, visit) }] as const)));
   const reviews = await reviewList(user, now);
-
-  return (
-    <div className="stack">
+  const medicoDe = (id: string | null) => (atendio(todos, id) ? todos.find((m) => m.id === (id ?? "")) : undefined);
+  const revisar = reviews.length > 0 && (
+    <section id="revisar" className="list-grid" aria-label="Respuestas por revisar">
+      <h2>Respuestas por revisar</h2>
+      {reviews.map((r) => <ReviewCard key={r.id} review={r} />)}
+    </section>
+  );
+  const avisos = (
+    <>
       <AutoRefresh />
       <AvisoTemporal user={user} />
       <EmailReminder user={user} />
+    </>
+  );
+
+  if (tema !== "white") {
+    const porHacer: Parameters<typeof AgendaTema>[0]["porHacer"] = [];
+    if (reviews.length) porHacer.push({ href: "#revisar", icon: "chat", titulo: `${reviews.length} ${reviews.length === 1 ? "respuesta" : "respuestas"} por revisar`, detalle: "Ver abajo" });
+    if (porAgendar) porHacer.push({ href: "/remisiones", icon: "userPlus", titulo: `${porAgendar} ${porAgendar === 1 ? "remisión" : "remisiones"} por agendar`, detalle: "Ver" });
+    if (toSend) porHacer.push({ href: "/manana", icon: "clock", titulo: `${toSend} ${toSend === 1 ? "recordatorio" : "recordatorios"} por enviar`, detalle: "Enviar ahora" });
+    if (alerts.length) porHacer.push({ href: "/papeleo", icon: "file", titulo: "Papeleo", detalle: alerts.slice(0, 3).join(" ") + (alerts.length > 3 ? ` Y ${alerts.length - 3} más.` : "") });
+    return (
+      <AgendaTema
+        tema={tema} user={user} day={day} today={today} now={now}
+        medico={medico ?? filtro} filtro={filtro} filtros={filtros} medicoDe={medicoDe}
+        citas={appointments} next={next} cruzadas={cruzadas} recordar={recordar} busy={busy}
+        accesos={SHORTCUTS.filter((s) => puede(user, s.href))} porHacer={porHacer}
+        avisos={avisos} revisar={revisar}
+      />
+    );
+  }
+
+  return (
+    <div className="stack">
+      {avisos}
       <div className="split">
         <div>
           <h1>{day === today ? "Hoy" : formatDay(day)}</h1>
@@ -135,12 +168,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
           <strong>Papeleo:</strong> {alerts.slice(0, 3).join(" ")}{alerts.length > 3 ? ` Y ${alerts.length - 3} más.` : ""} <Link href="/papeleo">Ver</Link>
         </p>
       )}
-      {reviews.length > 0 && (
-        <section className="list-grid" aria-label="Respuestas por revisar">
-          <h2>Respuestas por revisar</h2>
-          {reviews.map((r) => <ReviewCard key={r.id} review={r} />)}
-        </section>
-      )}
+      {revisar}
       <p>{active.length} {active.length === 1 ? "cita" : "citas"}{pending ? ` · ${pending} sin confirmar` : ""}</p>
       {appointments.length === 0 && <p className="empty">No hay citas este día.</p>}
       <div className="cards-grid">
@@ -151,7 +179,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
             cruce={cruzadas.get(a.id)}
             role={user.role}
             started={new Date(a.starts_at) <= now}
-            medico={atendio(todos, a.doctor_id) ? todos.find((m) => m.id === (a.doctor_id ?? "")) : undefined}
+            medico={medicoDe(a.doctor_id)}
             recordar={recordar.get(a.id)}
           />
         ))}
