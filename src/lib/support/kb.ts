@@ -71,7 +71,7 @@ export const KB: Entrada[] = [
     id: "crear_paciente",
     titulo: "Crear un paciente",
     palabras: ["crear paciente", "nuevo paciente", "agregar paciente", "registrar paciente", "anadir paciente"],
-    respuesta: "1. En «Pacientes», pulsa «Nuevo paciente».\n2. Escribe nombre, documento y teléfono.\n3. Pulsa «Guardar paciente».\nSi dice que ya existe un paciente con ese documento, búscalo en la lista.",
+    respuesta: "1. En «Pacientes», pulsa «Nuevo paciente».\n2. Escribe el nombre, elige en «Documento» V, E o Pasaporte, y pon el número y el teléfono.\n3. Pulsa «Guardar paciente».\nSi dice que ya existe un paciente con ese documento, búscalo en la lista.",
   },
   {
     id: "editar_paciente",
@@ -196,7 +196,7 @@ export const KB: Entrada[] = [
     id: "ajustes_consultorio",
     titulo: "Datos fiscales, horario, lista de precios y logo",
     palabras: ["datos fiscales", "rif", "horario de atencion", "horario", "lista de precios", "tratamientos", "logo", "membrete"],
-    respuesta: "Solo el odontólogo, en «Ajustes»: «Datos fiscales» («Guardar datos»), «Horario de atención» («Guardar horario»), «Lista de precios» («Agregar a la lista») y «Logo de tu consultorio» («Subir logo», hasta 400 KB).",
+    respuesta: "Solo el odontólogo, en «Ajustes»: «Datos fiscales» («Guardar datos»), «Horario de atención» («Guardar horario»), «Lista de precios» («Agregar a la lista») y «Logo de tu consultorio» («Subir logo», o «Cambiar o quitar el logo» si ya hay uno; hasta 400 KB).",
   },
   {
     id: "recordar_equipo",

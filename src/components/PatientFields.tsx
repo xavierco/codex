@@ -1,3 +1,4 @@
+import DocumentoFields from "@/components/DocumentoFields";
 import type { Patient } from "@/lib/patients";
 import { formatPhone } from "@/lib/patients";
 
@@ -7,18 +8,7 @@ export default function PatientFields({ patient }: { patient?: Patient }) {
       <label>Nombre y apellido
         <input name="full_name" defaultValue={patient?.full_name} required autoComplete="off" />
       </label>
-      <div className="row">
-        <label className="narrow">Documento
-          <select name="id_type" defaultValue={patient?.id_type ?? "V"}>
-            <option value="V">V</option>
-            <option value="E">E</option>
-            <option value="P">Pasaporte</option>
-          </select>
-        </label>
-        <label>Número
-          <input name="id_number" defaultValue={patient?.id_number ?? ""} inputMode="numeric" autoComplete="off" />
-        </label>
-      </div>
+      <DocumentoFields tipo={patient?.id_type ?? "V"} numero={patient?.id_number ?? ""} />
       <div className="row">
         <label>Fecha de nacimiento
           <input type="date" name="birth_date" defaultValue={patient?.birth_date ?? ""} />

@@ -32,6 +32,7 @@ export const esCierre = (texto: string) => texto.startsWith("Listo, quedó cerra
 export const CON_GUSTO = `¡Con gusto! ${DESPEDIDA}`;
 export const QUE_FALTA = "Entendido, la dejo abierta. ¿Qué falta por resolver?";
 export const CUENTAME = "Claro, cuéntame.";
+export const SEGUIMOS_CUENTA = "Claro. Cuéntame qué más quieres añadir a tu solicitud.";
 export const OLVIDADO = "Me alegra. Si vuelve a pasar, cuéntamelo aquí.";
 export const DUDA_CASO = "¿Es sobre tu solicitud abierta o es otra cosa?";
 // Contestación a lo que preguntó soporte: la IA solo dice de qué tipo es; la frase la pone el código.

@@ -1,4 +1,4 @@
-import { marcarLeidas, nuevaAlAbrir, respuestasDelEquipo } from "@/lib/support/chat";
+import { marcarLeidas, nuevaAlAbrir, respuestasDelEquipo, solicitudAbierta } from "@/lib/support/chat";
 import { error, leerJson, respuestaJson } from "@/lib/support/http";
 import { apiPermiso } from "@/lib/guardas";
 
@@ -11,7 +11,10 @@ export async function GET(req: Request): Promise<Response> {
   if (user instanceof Response) return error("No autorizado", user.status);
   // Al abrir el panel con historial: ¿toca saludar otra vez?
   const chat = new URL(req.url).searchParams.get("chat");
-  if (chat) return respuestaJson({ nueva: /^[\w-]{1,80}$/.test(chat) && (await nuevaAlAbrir(user, chat)) });
+  if (chat) {
+    const nueva = /^[\w-]{1,80}$/.test(chat) && (await nuevaAlAbrir(user, chat));
+    return respuestaJson({ nueva, ...(nueva ? { solicitud: await solicitudAbierta(user) } : {}) });
+  }
   return respuestaJson(await respuestasDelEquipo(user));
 }
 

@@ -45,11 +45,13 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         <div className="side-profile">
           <header className="topbar">
             <div className="who">
+              {/* Por debajo de 1024px el menú no lleva la marca: el logo va aquí, en lugar de las iniciales. */}
+              {logo.has && <img className="logo-movil" src={`/api/clinica/logo?v=${logo.version}`} alt={`Logo de ${user.clinicName}`} width={96} height={44} />}
               <Avatar name={user.fullName} />
               <div>
                 <strong className="hola">Hola, {shortName(user.fullName)}</strong>
                 <strong className="nombre-completo">{user.fullName}</strong>
-                <span className="clinica">{user.clinicName}</span>
+                <span className={logo.has && !logo.showName ? "clinica visually-hidden" : "clinica"}>{user.clinicName}</span>
                 <span className="rol">{roleLabel}</span>
               </div>
             </div>

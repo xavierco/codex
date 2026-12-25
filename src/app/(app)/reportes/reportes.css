@@ -62,8 +62,8 @@
 /* El PDF se hace con la impresión del navegador, en A4. */
 @page reportes { size: A4 portrait; margin: 9mm; }
 @media print {
-  .rep { page: reportes; gap: 7px; font-size: 11px; }
-  body:has(.rep) .site-footer { display: none; }
+  body:has(.rep) { page: reportes; } /* en el body: el «Powered by Citadent» del pie sale en la misma hoja */
+  .rep { gap: 7px; font-size: 11px; }
   .rep .card, .rep .hero { box-shadow: none; border: 1px solid var(--line); padding: 8px 10px; gap: 4px; border-radius: 10px; break-inside: avoid; }
   .rep .rep-hoja { border: 0; padding: 0; gap: 8px; break-inside: auto; }
   .rep .hero { -webkit-print-color-adjust: exact; print-color-adjust: exact; }

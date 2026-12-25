@@ -7,13 +7,13 @@ import { CONTACTO, correoActivo, MAX_POR_CORREO, MINUTOS, REMITENTE_CORREO } fro
 import { iaActiva, preguntarDato, preguntarIA, preguntarRespuesta, type TipoRespuesta, type Turno } from "./ai";
 import { cabecera, type Contexto } from "./contexto";
 import { alternativa, pideDatoAjeno, preguntaTasa, preguntaVersion, SIN_DATOS_AJENOS, textoTasa, textoVersion } from "./datos";
-import { bloques, esPreguntaDeAlgoMas, esPreguntaDeCierre, esSaludo, saludoHora } from "./forma";
+import { bloques, esPreguntaDeAlgoMas, esPreguntaDeCierre, esSaludo, preguntaSaludo, saludoCordial, saludoHora, SEGUIMOS, soloSaluda } from "./forma";
 import { shortName } from "@/lib/messages";
-import { confirmaPasos, diceQueProbo, mismaFalla, repitePaso, reportaFalla, yaProbo, afirmaHecho, anadeAlCaso, cierraOSigue, diceResuelto, hablaDeArreglo, noSabe, seCulpa, soloAgradece, cuentaAlgo, esSi, esSobreElCaso, hablaDeFalla, noQuiere, otraConsulta, preguntaCaso, ofreceImagen, pareceRespuesta, pidePersona, preguntaFija, preguntaMiCorreo, preguntaPrecio, preguntaRespaldo, preguntaSiEsPersona, seResolvio, sigueIgual, yaNoHaceFalta, soloCortesia, nadaMas } from "./preguntas";
+import { confirmaPasos, diceQueProbo, mismaFalla, repitePaso, reportaFalla, yaProbo, afirmaHecho, anadeAlCaso, cierraOSigue, diceResuelto, hablaDeArreglo, noSabe, seCulpa, soloAgradece, cuentaAlgo, esSi, esSobreElCaso, hablaDeFalla, noQuiere, otraConsulta, preguntaCaso, ofreceImagen, pareceRespuesta, pidePersona, preguntaFija, preguntaMiCorreo, preguntaPrecio, preguntaRespaldo, preguntaSiEsPersona, seResolvio, sigueIgual, yaNoHaceFalta, soloCortesia, nadaMas, yaLoTiene, agradeceOConfirma } from "./preguntas";
 import { taparSalida } from "./public";
 import { redact } from "./redact";
 import { type Caso, casoDe, estadoDe, type Fila, FILA, hora } from "./seguimiento";
-import { ANOTADO_PROBADO, POR_PROBAR, AGREGADO, ANTES_DE_PASARLO, cierroSeguro, cierroSolicitud, quedoAlgoMas, conGustoAlgoMas, despedida, esCierre, esDespedida, CON_GUSTO, QUE_FALTA, CUENTAME, CIERRO_O_SIGO, CONTESTO, DUDA_CASO, NO_SABE, OFRECER, OLVIDADO, PEDIR_DETALLE, PREGUNTA_RESUELTO, COPIAS, PRECIOS, REABIERTA, REPREGUNTA, SE_CULPA, SIGO, SIGUE_ABIERTA, SIN_IMAGENES, SOY_IA } from "./textos";
+import { ANOTADO_PROBADO, POR_PROBAR, AGREGADO, ANTES_DE_PASARLO, cierroSeguro, cierroSolicitud, quedoAlgoMas, conGustoAlgoMas, despedida, esCierre, esDespedida, CON_GUSTO, QUE_FALTA, SEGUIMOS_CUENTA, CUENTAME, CIERRO_O_SIGO, CONTESTO, DUDA_CASO, NO_SABE, OFRECER, OLVIDADO, PEDIR_DETALLE, PREGUNTA_RESUELTO, COPIAS, PRECIOS, REABIERTA, REPREGUNTA, SE_CULPA, SIGO, SIGUE_ABIERTA, SIN_IMAGENES, SOY_IA } from "./textos";
 
 export { OFRECER, PEDIR_DETALLE };
 
@@ -381,9 +381,9 @@ async function respuestaMiCorreo(user: User, texto: string): Promise<string> {
 
 /**
  * ¿Empieza aquí una consulta nueva en una conversación que ya tenía mensajes? Se mira antes de guardar el mensaje.
- * Con una solicitud sin cerrar, nunca. La pantalla pone el saludo: no se guarda ni va a la IA.
+ * Con una solicitud sin cerrar, solo al volver a abrir tras una pausa. La pantalla pone el saludo: no se guarda ni va a la IA.
  */
-async function consultaNueva(user: User, chatId: string, texto = ""): Promise<boolean> {
+async function consultaNueva(user: User, chatId: string, texto = "", alAbrir = false): Promise<boolean> {
   const [f] = await sql<{ pausa: boolean | null; otro: boolean | null; cerrada: boolean | null; abierta: boolean; anterior: string | null; ultima: string | null }>(
     `select max(created_at) < now() - interval '30 minutes' as pausa,
        max(created_at) < $3::timestamptz as otro,
@@ -396,7 +396,8 @@ async function consultaNueva(user: User, chatId: string, texto = ""): Promise<bo
   );
   // Tras la despedida la conversación quedó terminada: lo siguiente empieza de nuevo, con el historial a la vista.
   if (f.ultima && esDespedida(f.ultima) && !soloAgradece(texto)) return true;
-  if (f.abierta || f.pausa === null) return false; // en curso, o vacía (ya está la bienvenida)
+  if (f.pausa === null) return false; // vacía: ya está la bienvenida
+  if (f.abierta) return alAbrir && (f.pausa || Boolean(f.otro));
   return f.pausa || Boolean(f.otro) || (Boolean(f.cerrada) && !soloAgradece(texto)) || (esSaludo(texto) && !esSaludo(f.anterior ?? ""));
 }
 
@@ -414,10 +415,19 @@ async function deLaConsulta(chatId: string): Promise<{ role: string; body: strin
 
 /** Lo mismo al abrir el panel con historial, solo sobre una conversación propia. */
 export async function nuevaAlAbrir(user: User, chatId: string): Promise<boolean> {
-  return (await esChatPropio(user, chatId)) && consultaNueva(user, chatId);
+  return (await esChatPropio(user, chatId)) && consultaNueva(user, chatId, "", true);
 }
 
-export async function sendMessage(user: User, chatId: string | null, text: string, contexto: Contexto = {}): Promise<{ chatId: string; respuesta: string; nueva?: boolean }> {
+/** La solicitud sin cerrar más reciente, para nombrarla al saludar. Solo se lee. */
+export async function solicitudAbierta(user: User): Promise<string | null> {
+  const [t] = await sql<{ numero: string }>(`select numero from support_tickets where user_id=$1 and ${SIN_CERRAR} order by created_at desc limit 1`, [user.id]);
+  return t?.numero ?? null;
+}
+
+export async function sendMessage(
+  user: User, chatId: string | null, text: string, contexto: Contexto = {},
+  yaSaludado = false, // la pantalla acaba de saludar
+): Promise<{ chatId: string; respuesta: string; nueva?: boolean; conSaludo?: true }> {
   const body = redact(String(text ?? "").trim());
   if (body.length < 1 || body.length > 1000) throw new UserError("Escribe una pregunta de 1 a 1000 caracteres.");
   if (chatId !== null && !(await esChatPropio(user, chatId))) throw new UserError("Esa conversación no existe.");
@@ -438,17 +448,43 @@ export async function sendMessage(user: User, chatId: string | null, text: strin
   );
   const nueva = chatId !== null && (await consultaNueva(user, id, body));
   const previos = await deLaConsulta(id);
-  await sql("insert into support_messages (id, chat_id, role, body) values ($1,$2,'usuario',$3)", [newId("sm"), id, body]);
+  // Un «hola» y su respuesta van con aviso=0: no cuentan como lo último dicho, así que lo pendiente sigue pendiente.
+  const hola = soloSaluda(body);
+  const [dicha] = await sql<{ body: string }>(
+    "select body from support_messages where chat_id=$1 and role <> 'usuario' and created_at > now() - interval '30 minutes' order by created_at desc limit 1",
+    [id],
+  );
+  await sql("insert into support_messages (id, chat_id, role, body, aviso) values ($1,$2,'usuario',$3,$4)", [newId("sm"), id, body, hola ? 0 : null]);
+  const saludado = yaSaludado || chatId === null; // en una conversación nueva está a la vista la bienvenida
+  const nombre = shortName(user.fullName).slice(0, 40);
+  // Saluda y además cuenta algo: saludo corto delante. No se guarda: las respuestas guardadas se reconocen por cómo empiezan.
+  const corto = !hola && !saludado && esSaludo(body) ? `${saludoHora(new Date())}${nombre ? `, ${nombre}` : ""}.\n` : "";
   const contestar = async (respuesta: string, guardar = respuesta, recogida: string | null = null) => {
     await sql("insert into support_messages (id, chat_id, role, body, recogida) values ($1,$2,'ayuda',$3,$4)", [newId("sm"), id, guardar, recogida]);
+    // Las preguntas de cierre ya van con el nombre y llevan botones según cómo empiezan.
+    const saluda = corto && !esPreguntaDeCierre(respuesta) && !esPreguntaDeAlgoMas(respuesta) && !esDespedida(respuesta);
     // «Sigue igual» justo después de cerrar es la misma consulta.
-    return { chatId: id, respuesta, ...(nueva && respuesta !== REABIERTA ? { nueva } : {}) };
+    return { chatId: id, respuesta: saluda ? corto + respuesta : respuesta, ...(saluda ? { conSaludo: true as const } : {}), ...(nueva && respuesta !== REABIERTA ? { nueva } : {}) };
   };
   const fija = (x: Fija | string) => (typeof x === "string" ? contestar(x) : contestar(x.ver, x.guardar));
   const pasar = async (porque: string, opciones?: Parameters<typeof escalar>[4]) => {
     const s = await escalar(user, id, porque, contexto, opciones);
     return contestar(s.texto, s.texto, s.recogida ?? null);
   };
+
+  // Solo saluda: respuesta fija, sin IA y sin tocar ninguna solicitud. Si ya se saludó, solo la pregunta.
+  if (hola) {
+    const solicitud = await solicitudAbierta(user);
+    const repetido = saludado || Boolean(dicha?.body.endsWith(preguntaSaludo(solicitud)));
+    const respuesta = repetido ? preguntaSaludo(solicitud) : saludoCordial(nombre, new Date(), solicitud);
+    await sql("insert into support_messages (id, chat_id, role, body, aviso) values ($1,$2,'ayuda',$3,0)", [newId("sm"), id, repetido ? respuesta : saludoCordial("", new Date(), solicitud)]);
+    return { chatId: id, respuesta, conSaludo: true, ...(nueva ? { nueva } : {}) };
+  }
+  // Tras «¿Seguimos con eso o necesitas otra cosa?», un «sí» no contesta lo que hubiera pendiente de antes (p. ej. «¿Cierro tu solicitud?»).
+  if ((yaSaludado || dicha?.body.endsWith(SEGUIMOS)) && (await solicitudAbierta(user))) {
+    if (/^(si|claro|dale|seguimos|sigamos)( (si|seguimos|sigamos|con eso|por favor))*$/.test(normalizar(body))) return contestar(SEGUIMOS_CUENTA);
+    if (/^(otra cosa|necesito otra cosa|es otra cosa)$/.test(normalizar(body))) return contestar(CUENTAME);
+  }
 
   // Respuestas que no pasan por la IA.
   if (ofreceImagen(body)) return contestar(SIN_IMAGENES, SIN_IMAGENES, anterior?.recogida ?? null);
@@ -462,7 +498,7 @@ export async function sendMessage(user: User, chatId: string | null, text: strin
   let consulta = body;
   let aparte = false;
   if (anterior?.body.startsWith(DUDA_CASO)) {
-    const [, previo] = await sql<{ body: string }>("select body from support_messages where chat_id=$1 and role='usuario' order by created_at desc limit 2", [id]);
+    const [, previo] = await sql<{ body: string }>("select body from support_messages where chat_id=$1 and role='usuario' and aviso is null order by created_at desc limit 2", [id]);
     const sobre = esSobreElCaso(body);
     if (sobre === false && previo) {
       aparte = true;
@@ -522,6 +558,8 @@ export async function sendMessage(user: User, chatId: string | null, text: strin
   if (preguntaRespaldo(consulta)) return contestar(COPIAS);
   if (preguntaSiEsPersona(consulta)) return contestar(SOY_IA);
   if (pidePersona(consulta)) return pasar("pidió soporte.");
+  // «Sí, ya lo vi, gracias»: ya lo tiene. Lo lleva el código; con solicitud abierta se pregunta si se cierra.
+  if (!soloCortesia(consulta) && yaLoTiene(consulta)) return esDespedida(ultima) ? contestar(CON_GUSTO) : fija(await resuelto(user, id, consulta));
   // Un «gracias» u «ok» no dice que se resolvió: no se cierra nada, se pregunta.
   if (soloCortesia(consulta)) return fija(nombrando(user, conGustoAlgoMas));
   // Con pasos ya dados, al primer «ya probé» la IA puede dar UNO distinto. Sin IA (o sin pasos), a soporte.
@@ -539,7 +577,7 @@ export async function sendMessage(user: User, chatId: string | null, text: strin
       const { texto } = await createTicket(user, { chatId: id, categoria: "otro", resumen: probado ? `Ya probó: «${enUnaLinea(body)}»` : `Detalle: ${enUnaLinea(body)}` });
       return contestar(probado ? ANOTADO_PROBADO : texto);
     }
-    if (((faltaDetalle || anterior?.body === REABIERTA || anterior?.body === QUE_FALTA) && cuentaAlgo(body) && !otraConsulta(body)) || anadeAlCaso(body)) {
+    if (((faltaDetalle || anterior?.body === REABIERTA || anterior?.body === QUE_FALTA || anterior?.body === SEGUIMOS_CUENTA) && cuentaAlgo(body) && !otraConsulta(body)) || anadeAlCaso(body)) {
       return contestar((await createTicket(user, { chatId: id, categoria: "otro", resumen: `Detalle: ${enUnaLinea(body)}` })).texto);
     }
     if (hablaDeFalla(body)) return contestar(DUDA_CASO);
@@ -569,6 +607,8 @@ export async function sendMessage(user: User, chatId: string | null, text: strin
   if (repetido(ia.respuesta)) return sinOtro();
   // Una cifra de tasa escrita por la IA no sale: la pone el código.
   if (/\b(tasa|bcv|dolar|bs)\b/.test(normalizar(ia.respuesta)) && /\d{2,}[.,]\d{2,}/.test(ia.respuesta)) return contestar(await textoTasa(user));
+  // Red de seguridad: agradece o confirma y la IA solo suelta una frase (sin pregunta, pasos ni pantalla): va el texto fijo.
+  if (agradeceOConfirma(consulta) && ia.respuesta.length <= 160 && !/[¿?«]/.test(ia.respuesta) && !pasosDe(ia.respuesta).length) return fija(await resuelto(user, id, consulta));
   if (!probo || !dados.length) return contestar(taparSalida(ia.respuesta));
   // Tras «ya probé»: se reconoce, y como mucho UN paso distinto y la pregunta.
   const [paso] = pasosDe(ia.respuesta);

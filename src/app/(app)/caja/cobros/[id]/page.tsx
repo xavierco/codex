@@ -2,12 +2,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { addPaymentAction, invoiceAction } from "@/app/money-actions";
 import ActionForm from "@/components/ActionForm";
+import Comprobante from "@/components/Comprobante";
 import CopyButton from "@/components/CopyButton";
 import PaymentForm from "@/components/PaymentForm";
 import PrintButton from "@/components/PrintButton";
 import VoidForm from "@/components/VoidForm";
 import { balanceOf, getCharge, invoiceText, paymentsWhere } from "@/lib/billing";
 import { firmado, medicos } from "@/lib/doctors";
+import { hasLogo } from "@/lib/logo";
 import { esAdmin } from "@/lib/permisos";
 import { formatBs, formatMoney, formatRate, formatUsd, methodOf } from "@/lib/money";
 import { tasaDelDia } from "@/lib/rates";
@@ -39,7 +41,7 @@ export default async function ChargePage({ params }: { params: Promise<{ id: str
 
   return (
     <div className="stack cobro">
-      <p className="solo-print"><strong>{user.clinicName}</strong> · Control interno, no es una factura.</p>
+      <Comprobante charge={charge} payments={payments} medico={medico} consultorio={user.clinicName} logo={await hasLogo(user.clinicId)} />
       <div className="split">
         <h1>Cobro</h1>
         <PrintButton />

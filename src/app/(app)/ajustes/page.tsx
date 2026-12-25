@@ -28,34 +28,44 @@ export default async function SettingsPage() {
   const services = await listServices(user);
   const hours = await getHours(user);
   const logo = await hasLogo(user.clinicId);
+  const subirLogo = (
+    <ActionForm action={uploadLogoAction} submit="Subir logo" resetOnOk>
+      <LogoField />
+      {/* Con logo ya puesto, la casilla está una sola vez, abajo; al cambiar la imagen se conserva lo guardado. */}
+      {!logo.has
+        ? <label className="check"><input type="checkbox" name="show_name" defaultChecked /> Mostrar también el nombre del consultorio junto al logo (desmárcalo si tu logo ya trae el nombre)</label>
+        : logo.showName && <input type="hidden" name="show_name" value="on" />}
+    </ActionForm>
+  );
   return (
     <div className="stack">
       <h1>Ajustes</h1>
       {/* En el teléfono la barra ya tiene seis opciones: Usuarios se abre desde aquí. */}
       <Link className="card acceso-usuarios" href="/usuarios">
         <i><Icon name="userPlus" size={28} /></i>
-        <span><strong>Usuarios</strong><br /><span className="muted small">Médicos y asistentes: agregar, rol, invitaciones y acceso</span></span>
+        <span><strong>Usuarios</strong><br /><span className="muted small">Médicos y asistentes</span></span>
+        <span className="button primary">Abrir ›</span>
       </Link>
-      <AccountSection user={user} />
-      <section className="card stack">
+      <section className="card stack" id="logo">
         <h2>Logo de tu consultorio</h2>
-        <p className="muted">Se muestra en el menú junto a «Powered by Citadent».</p>
-        {logo.has && (
-          <img className="logo-preview" src={`/api/clinica/logo?v=${logo.version}`} alt="Logo del consultorio" width={64} height={64} />
-        )}
-        <ActionForm action={uploadLogoAction} submit="Subir logo" resetOnOk>
-          <LogoField />
-          <label className="check"><input type="checkbox" name="show_name" defaultChecked /> Mostrar también el nombre del consultorio junto al logo (desmárcalo si tu logo ya trae el nombre)</label>
-        </ActionForm>
-        {logo.has && (
-          <ActionForm action={setLogoNameAction} submit="Guardar">
-            <label className="check"><input type="checkbox" name="show_name" defaultChecked={logo.showName} /> Mostrar también el nombre del consultorio junto al logo (desmárcalo si tu logo ya trae el nombre)</label>
-          </ActionForm>
-        )}
-        {logo.has && (
-          <ActionForm action={removeLogoAction} submit="Quitar logo" className="inline" buttonClass="button danger" confirm="¿Quitar el logo del consultorio?" />
+        <p className="muted">Se muestra en el menú de la computadora y arriba en el teléfono.</p>
+        {!logo.has ? subirLogo : (
+          <>
+            <img className="logo-preview" src={`/api/clinica/logo?v=${logo.version}`} alt="Logo del consultorio" width={64} height={64} />
+            <details>
+              <summary>Cambiar o quitar el logo</summary>
+              <div className="stack">
+                {subirLogo}
+                <ActionForm action={setLogoNameAction} submit="Guardar">
+                  <label className="check"><input type="checkbox" name="show_name" defaultChecked={logo.showName} /> Mostrar también el nombre del consultorio junto al logo (desmárcalo si tu logo ya trae el nombre)</label>
+                </ActionForm>
+                <ActionForm action={removeLogoAction} submit="Quitar logo" className="inline" buttonClass="button danger" confirm="¿Quitar el logo del consultorio?" />
+              </div>
+            </details>
+          </>
         )}
       </section>
+      <AccountSection user={user} />
       <section className="card stack">
         <h2>Importar y exportar pacientes</h2>
         <p className="muted">Trae su lista desde Excel o CSV, o descárguela.</p>

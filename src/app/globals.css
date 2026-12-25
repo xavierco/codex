@@ -546,6 +546,11 @@ input[aria-invalid="true"] { border-color: var(--danger); }
 @media print { .support-nuevo { display: none !important; } }
 .support-estado { margin: 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; font-size: .84rem; flex: none; }
 .support-fab[hidden] { display: none; } /* con el panel abierto no tapa su pie */
+.support-fab.compacto { width: 48px; padding: 0; gap: 0; justify-content: center; font-size: 0; } /* solo el icono */
+.support-fab.compacto .support-badge { position: absolute; top: -4px; right: -4px; }
+/* Al final de la página el botón flotante no tapa los enlaces del pie. */
+@media screen and (max-width: 1023px) { .shell .site-footer { padding-bottom: 72px; } }
+@media screen and (min-width: 700px) and (max-width: 1023px) { .shell .site-footer { padding-bottom: 128px; } }
 @media print { .support-fab, .support-panel { display: none !important; } }
 @media (prefers-reduced-motion: reduce) {
   .support-fab, .support-fab:active, .support-panel { transition: none; animation: none; transform: none; }
@@ -558,6 +563,12 @@ input[aria-invalid="true"] { border-color: var(--danger); }
 .powered-by svg { color: var(--brand); flex: none; }
 /* Solo para lectores de pantalla: el texto existe, pero no ocupa hueco en el menú. */
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.logo-movil { box-sizing: border-box; width: 96px; height: 44px; flex: none; padding: 4px 6px; background: #fff; border: 1px solid var(--line); border-radius: 12px; object-fit: contain; }
+@media (max-width: 1023px) {
+  .topbar .who .logo-movil + .avatar { display: none; }
+  .topbar .who div { overflow-wrap: anywhere; } /* un nombre largo no empuja «Salir» */
+}
+@media (min-width: 1024px) { .logo-movil { display: none; } }
 .logo-preview { width: 64px; height: 64px; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
 /* Vista previa del logo al subirlo: mismo tamaño que la caja del menú (240 × 88). */
 .logo-field { gap: 10px; }
@@ -702,7 +713,7 @@ input[aria-invalid="true"] { border-color: var(--danger); }
 
 @media (max-width: 699px) {
   /* Registrando en el teléfono: el teclado va fijo abajo y la barra de la app se aparta. */
-  body:has(.perio:not(.cerrada) .perio-registro) .nav, body:has(.perio) .topbar, body:has(.perio) .support-fab { display: none; }
+  body:has(.perio:not(.cerrada) .perio-registro) .nav, body:has(.perio) .topbar { display: none; }
   .perio:not(.cerrada) .perio-registro { padding-bottom: 300px; }
   .perio-caja, .perio-zonas { display: none; }
   .perio-teclado { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; border-radius: 20px 20px 0 0; box-shadow: 0 -6px 24px rgba(16, 42, 67, .14); padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
@@ -730,10 +741,8 @@ input[aria-invalid="true"] { border-color: var(--danger); }
   .perio-teclado { flex: 1; min-width: 0; }
   .perio-grafico { max-height: 58vh; }
 }
-@media (min-width: 700px) and (max-width: 1023px) { body:has(.perio) .support-fab { display: none; } }
 @media (min-width: 1300px) {
   main.page:has(.perio) { max-width: 1500px; padding-left: 20px; padding-right: 20px; }
-  body:has(.perio) .support-fab { display: none; }
   .perio-registro { display: grid; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: auto auto auto auto 1fr; align-items: start; column-gap: 14px; }
   .perio-resumen, .perio-nota { grid-column: 1 / -1; }
   .perio-resumen > div { flex-direction: row; align-items: baseline; gap: 8px; }
@@ -765,8 +774,38 @@ input[aria-invalid="true"] { border-color: var(--danger); }
 .solo-print { display: none; }
 @media print {
   .solo-print { display: block; }
-  .cobro form, .cobro details, .cobro button { display: none !important; }
+  .site-footer { margin-top: 6mm; padding: 0; font-size: 8pt; }
+  /* Cobro: se imprime el comprobante, no la pantalla. Se entiende también sin fondos y en blanco y negro. */
+  .cobro > :not(.comprobante) { display: none !important; }
+  body:has(.comprobante) { page: comprobante; } /* en el body: el pie sale en la misma hoja */
+  .page:has(.comprobante) { padding: 0 !important; }
+  .comprobante tr { break-inside: avoid; }
+  .comprobante { color: #000; font-size: 10pt; line-height: 1.35; }
+  .comprobante h1, .comprobante h2, .comprobante p { margin: 0; }
+  .comprobante h1 { font-size: 15pt; }
+  .comprobante h2 { font-size: 11pt; margin: 5mm 0 1mm; break-after: avoid; }
+  .comp-membrete { display: flex; justify-content: space-between; align-items: flex-end; gap: 8mm; padding-bottom: 3mm; border-bottom: 1.5pt solid var(--brand); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .comp-quien { display: flex; align-items: center; gap: 4mm; min-width: 0; overflow-wrap: anywhere; }
+  .comp-quien img { max-height: 22mm; max-width: 62mm; width: auto; height: auto; flex: none; }
+  .comp-quien strong { font-size: 13pt; }
+  .comp-quien strong:only-child { font-size: 19pt; line-height: 1.15; }
+  .comp-titulo { flex: none; text-align: right; }
+  .comprobante dl { display: grid; grid-template-columns: max-content 1fr; gap: 1mm 5mm; }
+  .comprobante dt { font-size: inherit; color: #444; }
+  .comp-datos { margin: 5mm 0 0; }
+  .comprobante table { margin-top: 4mm; font-size: inherit; }
+  .comprobante th { font-size: 8pt; color: #000; background: #e8f0fe; border-bottom: 1pt solid #000; padding: 1.5mm 2mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .comprobante td { padding: 1.2mm 2mm; border-bottom: .5pt solid #bbb; overflow-wrap: anywhere; }
+  .comprobante .num { text-align: right; white-space: nowrap; }
+  .comprobante tr.anulado .num { text-decoration: line-through; }
+  .comp-resumen { display: flex; justify-content: space-between; align-items: flex-start; gap: 8mm; margin-top: 4mm; break-inside: avoid; }
+  .comp-resumen dl { grid-template-columns: max-content max-content; }
+  .comp-resumen dd { text-align: right; }
+  .comp-estado { border: 1.5pt solid #000; border-radius: 2mm; padding: 1.5mm 4mm; font-size: 12pt; font-weight: 800; text-transform: uppercase; }
+  .comprobante .comp-motivo, .comprobante .comp-dato { margin-top: 3mm; }
+  .comprobante .comp-pie { margin-top: 7mm; text-align: center; font-weight: 700; break-inside: avoid; }
 }
+@page comprobante { margin: 14mm; }
 /* Accesos de la Agenda en teléfono: que «Seguimiento» quepa sin partirse. */
 @media (max-width: 480px) {
   .tiles { gap: 6px; }
@@ -774,7 +813,15 @@ input[aria-invalid="true"] { border-color: var(--danger); }
 }
 
 /* Usuarios: en computadora va en el menú lateral; antes de 1024px se abre desde arriba en Ajustes. */
-.card.acceso-usuarios { flex-direction: row; align-items: center; gap: 14px; font-size: 1.05rem; }
+.card.acceso-usuarios { flex-direction: row; align-items: center; gap: 10px; font-size: 1.05rem; }
+.card.acceso-usuarios:active { background: var(--brand-soft); transform: scale(.98); }
+.acceso-usuarios .button { margin-left: auto; flex: none; padding: 8px 14px; white-space: nowrap; }
+@media (max-width: 359px) { /* a 320 «Médicos y asistentes» cabe en una línea */
+  .card.acceso-usuarios { gap: 8px; padding: 12px; }
+  .acceso-usuarios i { width: 40px; height: 40px; border-radius: 12px; }
+  .acceso-usuarios .button { padding: 8px 10px; }
+  .acceso-usuarios .muted { font-size: .78rem; }
+}
 .acceso-usuarios i { display: grid; place-items: center; flex: 0 0 auto; width: 52px; height: 52px; border-radius: 16px; background: var(--brand-soft); color: var(--brand-dark); }
 @media (max-width: 1023px) { .nav a.lateral { display: none; } }
 @media (min-width: 1024px) { .nav a.movil { display: none !important; } } /* gana al tema, que pone display: flex */

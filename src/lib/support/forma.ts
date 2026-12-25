@@ -57,7 +57,18 @@ export function sinSaludo(texto: string): string {
   return resto === texto ? texto : resto.charAt(0).toUpperCase() + resto.slice(1);
 }
 
-export const esSaludo = (texto: string) => /^\W*(hola|buen[oa]s? (d[ií]as?|tardes|noches)|buenas|saludos)(?![\p{L}])/iu.test(texto);
+export const esSaludo = (texto: string) => /^\W*(hola+|buen[oa]s? (d[ií]as?|tardes|noches)|buen d[ií]a|buenas|saludos)(?![\p{L}])/iu.test(texto);
+const RELLENO = /(?<!\p{L})(hola+|holis|buen[oa]?s?|d[ií]as?|tardes|noches|saludos|qu[eé] tal|c[oó]mo (est[aá]s?|est[aá]n|te va)|citadent|doctora?|dra?)(?!\p{L})/giu;
+/** ¿Solo saluda, sin contar nada? */
+export const soloSaluda = (texto: string) => esSaludo(texto) && !/[\p{L}\d]/u.test(texto.replace(RELLENO, ""));
+
+export const SEGUIMOS = "¿Seguimos con eso o necesitas otra cosa?";
+/** Lo que se pregunta tras saludar, con o sin solicitud sin cerrar. */
+export const preguntaSaludo = (solicitud?: string | null) => (solicitud ? `Tu solicitud n.º ${solicitud} sigue abierta. ${SEGUIMOS}` : "¿En qué te ayudo hoy?");
+/** El saludo al volver tras una pausa y al contestar un «hola». */
+export function saludoCordial(nombre: string, cuando: Date, solicitud?: string | null): string {
+  return `${saludoHora(cuando)}${nombre ? `, ${nombre}` : ""} 👋 Qué gusto verte de nuevo. ${preguntaSaludo(solicitud)}`;
+}
 
 const enCaracas = (d: Date, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("es-VE", { timeZone: TZ, hourCycle: "h23", ...o }).format(d);
 

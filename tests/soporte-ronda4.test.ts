@@ -288,7 +288,7 @@ describe("escalado a soporte avanzado", () => {
   });
 
   it("sin IA y sin haber contado nada, el «sí» también registra; sin oferta previa, no", async () => {
-    const r = await sendMessage(dentista, null, "hola");
+    const r = await sendMessage(dentista, null, "tengo una duda");
     expect(r.respuesta.endsWith(OFRECER)).toBe(true);
     await sendMessage(dentista, r.chatId, "sí");
     expect(await tickets()).toHaveLength(1);
@@ -369,7 +369,7 @@ describe("ciclo completo por la misma solicitud", () => {
     const s = await solicitud(dentista);
     if (modo === "con IA") conIA({ tipo: "a_medias", falta: "¿Qué dice el mensaje?" });
     await atender({ accion: "pedir", numero: s.numero, texto: "¿Qué dice el mensaje?", confirmar: true });
-    expect((await sendMessage(dentista, s.chatId, "hola")).respuesta).toBe(`${REPREGUNTA}\n¿Qué dice el mensaje?`);
+    expect((await sendMessage(dentista, s.chatId, "vale")).respuesta).toBe(`${REPREGUNTA}\n¿Qué dice el mensaje?`);
     expect(await estado()).toBe("espera_cliente");
     expect((await sendMessage(dentista, s.chatId, "ok")).respuesta).toBe(CONTESTO);
     expect(await estado()).toBe("abierto");

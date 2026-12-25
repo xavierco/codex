@@ -159,12 +159,12 @@ describe("consulta nueva", () => {
     expect(await nuevaAlAbrir({ ...user, id: "usr_otro" }, chat)).toBe(false);
   });
 
-  it("con una solicitud en curso no se saluda; tras cerrarla, sí", async () => {
+  it("con una solicitud en curso, al escribir no empieza otra consulta (al abrir sí se saluda); tras cerrarla, sí", async () => {
     await createTicket(user, { chatId: chat, categoria: "otro", resumen: "Prueba" });
     for (const e of ["abierto", "espera_cliente", "en_curso"]) {
       await estado(e);
       await envejecer(60);
-      expect(await nuevaAlAbrir(user, chat)).toBe(false);
+      expect(await nuevaAlAbrir(user, chat)).toBe(true);
       expect((await decir("hola")).nueva).toBeUndefined();
     }
     await estado("resuelto");

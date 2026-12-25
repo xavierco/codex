@@ -5,10 +5,10 @@ import { flushSync } from "react-dom";
 import { usePathname } from "next/navigation";
 import { quiereSoporte } from "@/components/IrASoporte";
 import TextoChat from "@/components/TextoChat";
-import { bloques, CLAVE_AYUDA, opcionesDe, saludoConsulta, separadorConsulta } from "@/lib/support/forma";
+import { bloques, CLAVE_AYUDA, opcionesDe, saludoConsulta, saludoCordial, separadorConsulta } from "@/lib/support/forma";
 
 /** «corte» y «cortesia» marcan una consulta nueva; en ellos el texto es solo la hora. */
-type Mensaje = { id: string; de: "usuario" | "ayuda" | "equipo" | "corte" | "cortesia"; texto: string };
+type Mensaje = { id: string; de: "usuario" | "ayuda" | "equipo" | "corte" | "cortesia"; texto: string; alAbrir?: true; solicitud?: string };
 type Caso = { numero: string; estado: string; hora: string; abierto: boolean };
 type Respuestas = { sinLeer: number; chatId: string | null; mensajes: Mensaje[]; caso: Caso | null };
 type Datos = Record<string, unknown>;
@@ -215,6 +215,45 @@ export default function SupportChat({ usuario, nombre }: { usuario: string; nomb
   const actual = paso.id === ultimo?.id ? Math.min(paso.i, pasos.length - 1) : 0;
   const plegable = angosto && pasos.length > 0;
   const barra = modo === "barra" && plegable;
+  // Círculo: al escribir en pantalla angosta, y en el periodontograma, donde abajo va su teclado.
+  const compacto = !abierto && (path.includes("/periodontograma") || (angosto && tecleando));
+
+  // El círculo no pisa el campo, «Guardar», el teclado del periodontograma ni la barra de pasos.
+  useEffect(() => {
+    const boton = botonRef.current;
+    if (!compacto || !boton) return;
+    let cuadro = 0;
+    function colocar(b: HTMLButtonElement) {
+      cuadro = 0;
+      const campo = esCampo(document.activeElement) ? document.activeElement : null;
+      if (tecleando && !campo) return; // acaba de soltar el campo: no se mueve bajo el dedo
+      b.style.bottom = b.style.right = "";
+      const vista = window.visualViewport;
+      const teclado = vista ? window.innerHeight - vista.height - vista.offsetTop : 0;
+      if (teclado > 80) b.style.bottom = `${teclado + 8}px`;
+      const estorban = [...document.querySelectorAll(".page button:not([type=button]), .perio button, .perio a, .perio-teclado, .perio-panel, .support-barra"), ...(campo ? [campo] : [])]
+        .map((e) => e.getBoundingClientRect())
+        .filter((r) => r.width && r.height)
+        .sort((x, y) => y.top - x.top); // de abajo arriba
+      for (const r of estorban) {
+        const yo = b.getBoundingClientRect();
+        if (yo.right <= r.left - 4 || yo.left >= r.right + 4 || yo.bottom <= r.top - 4 || yo.top >= r.bottom + 4) continue;
+        if (r.top - yo.height - 16 > 0) b.style.bottom = `${window.innerHeight - r.top + 8}px`;
+        else b.style.right = `${window.innerWidth - r.left + 8}px`; // un panel alto: a su izquierda
+      }
+    }
+    const pedir = () => { cuadro ||= requestAnimationFrame(() => colocar(boton)); };
+    pedir();
+    const eventos = ["scroll", "resize", "focusin", "click"] as const;
+    for (const e of eventos) window.addEventListener(e, pedir, true);
+    window.visualViewport?.addEventListener("resize", pedir);
+    return () => {
+      cancelAnimationFrame(cuadro);
+      for (const e of eventos) window.removeEventListener(e, pedir, true);
+      window.visualViewport?.removeEventListener("resize", pedir);
+      boton.style.bottom = boton.style.right = "";
+    };
+  }, [compacto, tecleando, path]);
 
   // Con sitio para acoplarlo al lado (desde 1100px) el panel no tapa nada y no se pliega solo.
   useEffect(() => {
@@ -268,8 +307,10 @@ export default function SupportChat({ usuario, nombre }: { usuario: string; nomb
     if (!abierto || !chatRef.current) return;
     void fetch(`/api/soporte/respuestas?chat=${encodeURIComponent(chatRef.current)}`, { credentials: "same-origin", cache: "no-store" })
       .then(async (res) => {
-        if (!res.ok || !(await leerCuerpo(res)).nueva) return;
-        setMensajes((prev) => (["cortesia", "usuario", undefined].includes(prev.at(-1)?.de) ? prev : [...prev, marca("corte"), marca("cortesia")]));
+        const datos = res.ok ? await leerCuerpo(res) : {};
+        if (!datos.nueva) return;
+        const saluda: Mensaje = { ...marca("cortesia"), alAbrir: true, ...(typeof datos.solicitud === "string" ? { solicitud: datos.solicitud } : {}) };
+        setMensajes((prev) => (["cortesia", "usuario", undefined].includes(prev.at(-1)?.de) ? prev : [...prev, marca("corte"), saluda]));
       })
       .catch(() => {});
   }, [abierto]);
@@ -309,7 +350,7 @@ export default function SupportChat({ usuario, nombre }: { usuario: string; nomb
 
     let res: Response;
     try {
-      res = await fetch("/api/soporte/mensaje", POST_OPCIONES({ ...(chatId ? { chatId } : {}), texto: limpio, pantalla: path, codigo: ultimoError() }));
+      res = await fetch("/api/soporte/mensaje", POST_OPCIONES({ ...(chatId ? { chatId } : {}), texto: limpio, pantalla: path, codigo: ultimoError(), ...(mensajes.at(-1)?.de === "cortesia" ? { saludado: true } : {}) }));
     } catch {
       setEnviando(false);
       setMensajes((prev) => prev.filter((m) => m.id !== idUsuario));
@@ -331,7 +372,7 @@ export default function SupportChat({ usuario, nombre }: { usuario: string; nomb
       let lista = prev;
       const i = lista.findIndex((m) => m.id === idUsuario);
       // Va antes de la respuesta, salvo que ya se hubiera puesto al abrir.
-      if (datos.nueva && i >= 0 && lista[i - 1]?.de !== "cortesia") lista = [...lista.slice(0, i), marca("corte"), lista[i], marca("cortesia"), ...lista.slice(i + 1)];
+      if (datos.nueva && i >= 0 && lista[i - 1]?.de !== "cortesia") lista = [...lista.slice(0, i), marca("corte"), lista[i], ...(datos.conSaludo ? [] : [marca("cortesia")]), ...lista.slice(i + 1)];
       return [...lista, { id: nuevoId(), de: "ayuda", texto: datos.respuesta as string }];
     });
   }
@@ -355,8 +396,9 @@ export default function SupportChat({ usuario, nombre }: { usuario: string; nomb
       <button
         ref={botonRef}
         type="button"
-        className="support-fab"
-        hidden={abierto || barra || (angosto && tecleando)}
+        className={compacto ? "support-fab compacto" : "support-fab"}
+        aria-label={compacto ? "Soporte 24/7" : undefined}
+        hidden={abierto || (barra && !compacto)}
         aria-expanded={abierto}
         aria-controls={abierto ? panelId : undefined}
         onClick={() => (abierto ? cerrar() : abrir(true))}
@@ -367,7 +409,7 @@ export default function SupportChat({ usuario, nombre }: { usuario: string; nomb
         Soporte 24/7
         {sinLeer > 0 && <span className="support-badge" aria-label={`${sinLeer} sin leer`}>{sinLeer}</span>}
       </button>
-      {sinLeer > 0 && !abierto && !barra && (
+      {sinLeer > 0 && !abierto && !barra && !compacto && (
         <button type="button" className="support-nuevo" onClick={() => abrir(true)}>
           Novedad en tu solicitud
         </button>
@@ -419,7 +461,7 @@ export default function SupportChat({ usuario, nombre }: { usuario: string; nomb
                   <li key={m.id} className="support-corte" data-marca>{separadorConsulta(new Date(m.texto))}</li>
                 ) : m.de === "cortesia" ? (
                   <li key={m.id} className="support-item" data-marca>
-                    <div className="support-msg ayuda">{saludoConsulta(nombre, new Date(m.texto))}</div>
+                    <div className="support-msg ayuda">{m.alAbrir ? saludoCordial(nombre, new Date(m.texto), m.solicitud) : saludoConsulta(nombre, new Date(m.texto))}</div>
                   </li>
                 ) : (
                   <li key={m.id} className="support-item">

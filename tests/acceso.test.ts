@@ -205,7 +205,7 @@ describe("cada perfil", () => {
     const u = await entrar("clinica");
     const dia = addDays(dateKey(), 3);
     await createAppointment(dueno, { patientId: paciente }, { date: dia, time: "09:00", minutes: 30, reason: "Mía", doctorId: u.doctorId! });
-    await createAppointment(dueno, { patientId: paciente }, { date: dia, time: "11:00", minutes: 30, reason: "Ajena", doctorId: "" });
+    await createAppointment(dueno, { patientId: paciente }, { date: dia, time: "11:00", minutes: 30, reason: "Ajena", doctorId: "", otraEseDia: dia });
     await createCharge(dueno, { patientId: paciente, rate: "500", items: [{ name: "Endodoncia", usd: "180" }] });
     await expect(chargesWhere(u, "true", [])).rejects.toThrow("Solo el odontólogo");
     expect(() => createCharge(u, { patientId: paciente, rate: "500", items: [{ name: "x", usd: "1" }] })).toThrow("Solo el odontólogo");

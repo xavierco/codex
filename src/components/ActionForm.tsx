@@ -29,6 +29,9 @@ export default function ActionForm({ action, children, submit, className = "stac
     }
   }, {});
   const ref = useRef<HTMLFormElement>(null);
+  // La pregunta de «ya tiene cita ese día» se quita con «Volver» o al cambiar algo.
+  const [vista, setVista] = useState<FormState | null>(null);
+  const repetida = vista === state ? undefined : state.repetida;
 
   useEffect(() => {
     if (!state.ok) return;
@@ -64,12 +67,27 @@ export default function ActionForm({ action, children, submit, className = "stac
     startTransition(() => formAction(data));
   }
 
+  /** «Sí, agendar otra»: lo mismo que está escrito, más la confirmación. */
+  function confirmarOtra(dia: string) {
+    const data = new FormData(ref.current!);
+    data.set("otra_ese_dia", dia);
+    startTransition(() => formAction(data));
+  }
+
   return (
-    <form ref={ref} action={formAction} onSubmit={onSubmit} onInvalidCapture={onInvalid} onInput={() => setLocalError("")} className={className}>
+    <form ref={ref} action={formAction} onSubmit={onSubmit} onInvalidCapture={onInvalid} onInput={() => { setLocalError(""); setVista(state); }} className={className}>
       <Errores.Provider value={state.campos ?? {}}>{children}</Errores.Provider>
       {(localError || state.error) && <p className="notice error" role="alert">{localError || state.error}</p>}
       {state.ok && !pending && <p className="notice ok" role="status">{state.ok}</p>}
-      <button type="submit" className={buttonClass} disabled={pending}>{pending ? "Guardando…" : submit}</button>
+      {repetida ? (
+        <div className="notice warn stack" role="alert">
+          <p>{repetida.aviso} ¿Agendar otra?</p>
+          <div className="actions">
+            <button type="button" className="button primary" disabled={pending} onClick={() => confirmarOtra(repetida.dia)}>{pending ? "Guardando…" : "Sí, agendar otra"}</button>
+            <button type="button" className="button" disabled={pending} onClick={() => setVista(state)}>Volver</button>
+          </div>
+        </div>
+      ) : <button type="submit" className={buttonClass} disabled={pending}>{pending ? "Guardando…" : submit}</button>}
     </form>
   );
 }

@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import {
   changePassword, createRecoveryCode, createSession, deactivateUser, reactivateUser, destroySession, guardarContacto, login, recoverAccount, REMEMBER_DAYS, SESSION_DAYS, setupClinic, userBySession,
 } from "@/lib/accounts";
-import { changeStatus, createAppointment, reschedule } from "@/lib/appointments";
+import { changeStatus, createAppointment, reschedule, YaTieneCita } from "@/lib/appointments";
 import { movilTitular, TELEFONO_MALO } from "@/lib/contacto";
 import { CamposError, User, UserError } from "@/lib/core";
 import { activarCuenta, CrearClave, VENCIDA } from "@/lib/accounts";
@@ -37,13 +37,16 @@ export type FormState = {
   movil?: { prefijo: string; numero: string };
   /** Contraseña temporal recién creada: se muestra una vez. */
   clave?: string;
+  /** El paciente ya tiene cita ese día: se pregunta antes de guardar. */
+  repetida?: { aviso: string; dia: string };
 };
 
 /** Muestra los errores esperados en el formulario; lo inesperado sigue su curso. */
-async function attempt<T>(fn: () => Promise<T>): Promise<{ value: T; error?: undefined } | { error: string; campos?: Record<string, string> }> {
+async function attempt<T>(fn: () => Promise<T>): Promise<{ value: T; error?: undefined } | { error: string; campos?: Record<string, string>; repetida?: FormState["repetida"] }> {
   try {
     return { value: await fn() };
   } catch (error) {
+    if (error instanceof YaTieneCita) return { error: "", repetida: { aviso: error.message, dia: error.dia } };
     if (error instanceof CamposError) return { error: error.message, campos: error.campos };
     if (error instanceof UserError) return { error: error.message };
     throw error;
@@ -178,6 +181,7 @@ const slot = (form: FormData) => ({
   time: text(form, "time"),
   minutes: Number(text(form, "minutes")),
   reason: text(form, "reason"),
+  otraEseDia: text(form, "otra_ese_dia") || undefined,
 });
 
 export async function miNombreAction(_: FormState, form: FormData): Promise<FormState> {

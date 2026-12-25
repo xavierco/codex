@@ -26,7 +26,11 @@ const SELECT = `select a.id, a.patient_id, p.full_name as patient_name, coalesce
   from appointments a join patients p on p.id = a.patient_id`;
 
 /** doctorId sin definir = el formulario no preguntó. */
-export type Slot = { date: string; time: string; minutes: number; reason: string; doctorId?: string };
+export type Slot = {
+  date: string; time: string; minutes: number; reason: string; doctorId?: string;
+  /** Día en que ya se confirmó que el paciente tendrá otra cita. */
+  otraEseDia?: string;
+};
 
 function parseSlot(slot: Slot) {
   const start = caracasInstant(slot.date, slot.time);
@@ -68,6 +72,27 @@ async function insertAppointment(query: Query, user: User, patientId: string, sl
   return id;
 }
 
+/** El paciente ya tiene otra cita en pie ese día: no se guarda hasta que lo confirmen. */
+export class YaTieneCita extends UserError {
+  constructor(aviso: string, public dia: string) { super(aviso); }
+}
+
+/** Se mira tras guardar, con la agenda tomada: si hay que preguntar, la transacción se deshace entera. */
+async function preguntarSiRepite(query: Query, user: User, nueva: string, slot: Slot): Promise<void> {
+  const dia = dateKey(parseSlot(slot).start);
+  if (slot.otraEseDia === dia) return;
+  const otras = await query<{ full_name: string; starts_at: Date; ends_at: Date; reason: string }>(
+    `select p.full_name, o.starts_at, o.ends_at, o.reason from appointments n
+     join appointments o on o.clinic_id=n.clinic_id and o.patient_id=n.patient_id and o.id<>n.id
+     join patients p on p.id=n.patient_id and p.clinic_id=n.clinic_id
+     where n.id=$1 and n.clinic_id=$2 and o.status = any($3) and o.starts_at >= $4 and o.starts_at < $5 order by o.starts_at`,
+    [nueva, user.clinicId, BUSY, caracasInstant(dia, "00:00")!.toISOString(), caracasInstant(addDays(dia, 1), "00:00")!.toISOString()],
+  );
+  if (!otras.length) return;
+  const citas = otras.map((o) => `${formatTime(new Date(o.starts_at))} – ${formatTime(new Date(o.ends_at))}${o.reason ? `, ${o.reason}` : ""}`);
+  throw new YaTieneCita(`${otras[0].full_name} ya tiene una cita ese día: ${citas.join("; ")}.`, dia);
+}
+
 /** Si no viene patientId se crea un paciente provisional con nombre y teléfono. */
 export function createAppointment(user: User, who: { patientId?: string; newPatient?: PatientInput; referralId?: string }, slot: Slot) {
   return transaction(async (query) => {
@@ -80,6 +105,7 @@ export function createAppointment(user: User, who: { patientId?: string; newPati
       patientId = await insertPatient(query, user, who.newPatient ?? {}, true);
     }
     const id = await insertAppointment(query, user, patientId, slot, null);
+    await preguntarSiRepite(query, user, id, slot);
     if (who.referralId) await linkReferral(query, user, who.referralId, patientId, id);
     return id;
   });
@@ -120,7 +146,11 @@ export async function changeStatus(user: User, id: string, next: Status, now: Da
 }
 
 export async function reschedule(user: User, id: string, slot: Slot): Promise<string> {
-  const created = await transaction((query) => rescheduleIn(query, user, id, slot));
+  const created = await transaction(async (query) => {
+    const nueva = await rescheduleIn(query, user, id, slot);
+    await preguntarSiRepite(query, user, nueva, slot); // la de antes ya quedó «Reprogramada»: no se cuenta
+    return nueva;
+  });
   await notifyWhatsapp(id, true);
   return created;
 }

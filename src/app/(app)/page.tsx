@@ -8,7 +8,6 @@ import Avatar from "@/components/Avatar";
 import Icon, { IconName } from "@/components/Icon";
 import WeekStrip, { weekStart } from "@/components/WeekStrip";
 import { markReviewedAction } from "@/app/actions";
-import { hasRecoveryCode } from "@/lib/accounts";
 import { appointmentsOn, busyDays, cruces } from "@/lib/appointments";
 import { MISSED_CALLS } from "@/lib/features";
 import { atendio, hayVarios, medicos } from "@/lib/doctors";
@@ -59,7 +58,6 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
   const active = appointments.filter((a) => BUSY.includes(a.status));
   const pending = active.filter((a) => a.status === "Pendiente").length;
   const now = new Date();
-  const needsCode = esAdmin(user) && !(await hasRecoveryCode(user));
 
   const alerts = esAdmin(user) && day === today ? await paperworkAlerts(user) : [];
 
@@ -132,7 +130,6 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
           {porAgendar} {porAgendar === 1 ? "remisión" : "remisiones"} por agendar. <Link href="/remisiones">Ver</Link>
         </p>
       )}
-      {needsCode && <p className="notice warn">Si olvida su contraseña necesitará un código de recuperación. <Link href="/ajustes">Generarlo</Link></p>}
       {alerts.length > 0 && (
         <p className="notice warn">
           <strong>Papeleo:</strong> {alerts.slice(0, 3).join(" ")}{alerts.length > 3 ? ` Y ${alerts.length - 3} más.` : ""} <Link href="/papeleo">Ver</Link>

@@ -53,7 +53,8 @@ let paciente = "";
 let cobro = "";
 const tokens = { dueno: "", asistente: "" };
 const dia = addDays(dateKey(), 10);
-const cita = (time: string, doctorId?: string) => ({ date: dia, time, minutes: 45, reason: "Control", doctorId });
+// Aquí se agenda a propósito al mismo paciente varias veces en el día: ya va confirmado (lo prueba cita-doble.test.ts).
+const cita = (time: string, doctorId?: string) => ({ date: dia, time, minutes: 45, reason: "Control", doctorId, otraEseDia: dia });
 const nota = { reason: "Control", findings: "Sano", diagnosis: "", treatment: "", indications: "", next_step: "" };
 const lineas = [{ name: "Consulta", usd: "30" }];
 
@@ -375,8 +376,9 @@ describe("aviso de citas del mismo paciente que se cruzan", () => {
   });
   it("se puede agendar con dos médicos a la vez y ambas salen avisadas", async () => {
     const dos = await alta(dueno, { name: "Dr. Dos", specialty: "Cirugía oral" });
-    const a = await createAppointment(dueno, { patientId: paciente }, { ...cita("18:00"), date: addDays(dia, 1) });
-    const b = await createAppointment(dueno, { patientId: paciente }, { ...cita("18:00", dos), date: addDays(dia, 1) });
+    const manana = { date: addDays(dia, 1), otraEseDia: addDays(dia, 1) };
+    const a = await createAppointment(dueno, { patientId: paciente }, { ...cita("18:00"), ...manana });
+    const b = await createAppointment(dueno, { patientId: paciente }, { ...cita("18:00", dos), ...manana });
     expect([...cruces(await appointmentsOn(dueno, addDays(dia, 1))).keys()].sort()).toEqual([a, b].sort());
   });
 });

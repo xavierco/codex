@@ -107,6 +107,26 @@ export function diceResuelto(texto: string): boolean {
 /** Solo cortesía («gracias», «ok ya»): no dice que se resolvió, así que no se cierra nada; se pregunta. */
 export const soloCortesia = (texto: string) => /^(ok|vale|listo|ya|gracias|muchas|mil|bueno|perfecto)( (ok|vale|listo|ya|gracias|muchas|mil|bueno|perfecto))*$/.test(normalizar(texto));
 
+const YA = "(ya )?(me )?((lo|la|los|las) )?";
+const VISTO = "(vi|encontre|consegui|entendi|entiendo|pude|logre|salio|aparecio|quedo claro|sirvio)";
+const TROZO = `(a+h+|oh|ok|okey|okay|vale|listo|perfecto|excelente|genial|super|chevere|fino|bien|muy bien|bueno|si|claro|dale|exacto|correcto|entendido|ya|(muchas |mil )?gracias( por (todo|(la|tu) (ayuda|explicacion|informacion|info)))?|muy amable|${YA}${VISTO}( (verlo|verla|hacerlo|entrar|guardarlo|abrirlo|encontrarlo|ver|hacer|guardar|abrir|encontrar))?|(era |es )?(justo )?eso( era)?)`;
+const SOLO_CONFIRMA = new RegExp(`^${TROZO}( (y )?${TROZO})*$`);
+const SENAL = new RegExp(`\\bgracias\\b|\\bya (me )?((lo|la|los|las) )?${VISTO}\\b|\\b(era (justo )?eso|eso era|me quedo claro|me sirvio|lo (pude|logre|vi|encontre|entendi))\\b`);
+
+/** Todo el mensaje es «ya lo vi», «ya pude», «era eso», «sí, gracias»…: sin pregunta, sin negación y sin nada nuevo. */
+export function yaLoTiene(texto: string): boolean {
+  const q = normalizar(texto);
+  return !/[¿?]/.test(texto) && SOLO_CONFIRMA.test(q) && SENAL.test(q);
+}
+
+/** Más amplio, solo como red de la IA: agradece o confirma, no pregunta, no pide nada ni cuenta una falla. */
+export function agradeceOConfirma(texto: string): boolean {
+  const q = normalizar(texto);
+  if (/[¿?]/.test(texto) || reportaFalla(texto) || hablaDeFalla(texto) || yaProbo(texto)) return false;
+  if (/\b(no|nunca|pero|sigue|sigo|tampoco|todavia|aun|como|donde|cuando|cuanto|quiero|necesito|puedo|quisiera|falta)\b/.test(q)) return false;
+  return /\bgracias\b/.test(q) || SOLO_CONFIRMA.test(q);
+}
+
 /** «No, eso es todo» a «¿Te ayudo con algo más?». */
 export const nadaMas = (texto: string) =>
   /^((no|gracias|muchas gracias)( |$))*((eso es todo|ya es todo|nada mas|por ahora|todo bien)( |$))?((muchas )?gracias)?$/.test(normalizar(texto)) && /\b(no|nada|todo|gracias)\b/.test(normalizar(texto));
