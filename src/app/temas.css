@@ -428,6 +428,14 @@
       .shell .support-fab .support-badge { position: absolute; top: -4px; right: -4px; }
     }
   }
+  /* Menú ancho: un logo apaisado ocupa su línea y el nombre baja; uno redondo se queda al lado. */
+  @media (min-width: 1024px) {
+    html:is([data-tema="mosaico"], [data-tema="esmeralda"], [data-tema="black"])[data-theme] {
+      .side .side-brand.con-logo { flex-wrap: wrap; }
+      .side .side-brand.con-logo .brand-logo:not(:has(+ .visually-hidden)) { width: auto; min-width: 44px; max-width: 100%; }
+      .side .side-brand.con-logo .brand-clinic.principal { flex: 1 1 110px; }
+    }
+  }
   @media (min-width: 1024px) and (max-height: 820px) {
     html[data-tema][data-theme] {
       .side .side-brand, .side .side-brand.con-logo { padding-top: 12px; padding-bottom: 6px; }
