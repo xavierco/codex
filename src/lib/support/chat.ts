@@ -687,7 +687,7 @@ export async function createTicket(
     }
 
     const [{ n }] = await q<{ n: number }>(
-      `select count(*)::int as n from support_tickets where user_id=$1 and clinic_id=$2 and ${SIN_CERRAR}`,
+      `select count(*)::int as n from support_tickets where user_id=$1 and clinic_id=$2 and ${SIN_CERRAR} and falla is null`, // las del autodiagnóstico no le gastan el cupo
       [user.id, user.clinicId],
     );
     if (n >= MAX_TICKETS_ABIERTOS) throw new UserError("Ya tienes 5 solicitudes abiertas. Espera a que se resuelvan.");

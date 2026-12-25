@@ -31,7 +31,7 @@ describe("ayuda / soporte (interfaz)", () => {
     expect(layout).toContain('import SupportChat from "@/components/SupportChat"');
     expect(layout.match(/<SupportChat\b[^>]*\/>/g)).toHaveLength(1);
     // Historial por usuario: quien entre después en la misma pestaña no ve el de otro.
-    expect(layout).toContain("<SupportChat key={user.id} usuario={user.id} nombre={shortName(user.fullName).slice(0, 40)} />");
+    expect(layout).toContain("<SupportChat key={user.id} usuario={user.id} nombre={shortName(user.fullName).slice(0, 40)} v={version()} />");
     expect(componente).toContain("${CLAVE_AYUDA}:${usuario}");
   });
 

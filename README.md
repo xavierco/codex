@@ -121,6 +121,13 @@ La asistente de Citadent (IA) contesta con la guía de la app y, si no lo resuel
 - WhatsApp está apagado. Para encenderlo: plantillas `soporte_respuesta` y `soporte_falta_info` aprobadas por Meta (textos en `src/lib/support/avisos.ts`), `SUPPORT_WHATSAPP_ENABLED=true` con WhatsApp en modo `live`, y el consentimiento de cada usuario. Con la bandera encendida, quien contesta a un aviso recibe una vez «Este número solo envía avisos» y no entra en «Respuestas por revisar»; si su número también es de un paciente, solo se toma así lo que cita el aviso o lo escrito cuando no hay un recordatorio de cita en 48 h.
 - Estados: abierto, espera_cliente, respondido (`en_curso`) y cerrado (`resuelto`).
 
+## Autodiagnóstico y registro de fallas
+
+- Al abrir el chat de soporte se revisa la instalación sin IA ni gasto: servidor y base, guardado, tasa BCV, correo, copia de seguridad, versión de la pantalla y fallas recientes de esa persona. Si algo falla abre **una** solicitud (máximo 5 automáticas al día por consultorio). «Revisar de nuevo» repite la revisión.
+- La tabla `fallas` guarda tipo, pantalla (sin ids ni parámetros), código, versión y veces; nunca el mensaje del error ni datos escritos. Se borra a los 90 días y no entra en la copia de seguridad.
+- Fallas conocidas: `src/lib/support/conocidas.ts`. Al publicar una corrección, sube `version` en `package.json` y anota `desde`.
+- Estado en JSON, solo lectura y sin puertos: `docker exec <contenedor> node scripts/estado.mjs`.
+
 ## Recuperar la cuenta por correo (Resend)
 
 - Al crear el consultorio son obligatorios el móvil del titular (+58 o +57) y el correo; si el envío falla o el correo está apagado, la cuenta se crea igual.

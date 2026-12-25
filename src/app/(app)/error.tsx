@@ -13,7 +13,13 @@ export default function ErrorDePantalla({ error }: { error: Error & { digest?: s
     } catch {
       // Sin almacenamiento: el usuario ve el código igual.
     }
-  }, [codigo]);
+    // Al registro de fallas: la ruta y el código, nunca el mensaje.
+    void fetch("/api/soporte/falla", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ruta: location.pathname, codigo: vieja ? "VersionViejaError" : codigo }),
+    }).catch(() => {});
+  }, [codigo, vieja]);
   return (
     <section className="card">
       <h2>{vieja ? "Hay una versión nueva de Citadent" : "Algo falló en esta pantalla"}</h2>

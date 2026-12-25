@@ -9,7 +9,8 @@ import TextoChat from "@/components/TextoChat";
 import { bloques, CLAVE_AYUDA, opcionesDe, saludoConsulta, saludoCordial, separadorConsulta } from "@/lib/support/forma";
 
 /** «corte» y «cortesia» marcan una consulta nueva; en ellos el texto es solo la hora. */
-type Mensaje = { id: string; de: "usuario" | "ayuda" | "equipo" | "corte" | "cortesia"; texto: string; alAbrir?: true; solicitud?: string };
+type Mensaje = { id: string; de: "usuario" | "ayuda" | "equipo" | "corte" | "cortesia"; texto: string; alAbrir?: true; solicitud?: string; revision?: true };
+type Revision = { texto: string; estado: string; claves: string[]; chatId?: string; actualizar?: true };
 type Caso = { numero: string; estado: string; hora: string; abierto: boolean };
 type Respuestas = { sinLeer: number; chatId: string | null; mensajes: Mensaje[]; caso: Caso | null };
 type Datos = Record<string, unknown>;
@@ -29,6 +30,24 @@ const MSG_LIMITE = "Espera un momento antes de seguir.";
 const MSG_RED = "No se pudo enviar. Revisa tu conexión.";
 const MSG_SESION = "Tu sesión ha caducado. Recarga la página para seguir.";
 const MSG_GENERICO = "No se pudo completar la acción. Inténtalo de nuevo.";
+const REVISANDO = "Dame un momento: estoy revisando la plataforma…";
+const CADA_REVISION_MS = 5 * 60_000; // al volver a abrir el panel pasado este rato se revisa otra vez
+const LENTA_MS = 4_000;
+
+async function pedirRevision(v: string, chatId: string | null): Promise<Revision> {
+  const sinRevisar = (texto: string): Revision => ({ texto, estado: "sin_comprobar", claves: [] });
+  const antes = Date.now();
+  try {
+    const res = await fetch("/api/soporte/diagnostico", { ...POST_OPCIONES({ v, ...(chatId ? { chatId } : {}) }), signal: AbortSignal.timeout(20_000) });
+    if (res.status === 401) return sinRevisar(MSG_SESION);
+    if (res.status === 429) return sinRevisar("Ya revisé varias veces seguidas; espera unos minutos. Cuéntame qué pasa.");
+    const datos = (await res.json()) as Revision;
+    if (!res.ok || typeof datos.texto !== "string") return sinRevisar("No pude revisar la plataforma ahora. Cuéntame qué pasa.");
+    return Date.now() - antes > LENTA_MS ? { ...datos, texto: `Tu conexión está respondiendo lento. ${datos.texto}` } : datos;
+  } catch {
+    return sinRevisar("No pude conectar con el servidor para revisar. Mira tu conexión a internet.");
+  }
+}
 
 function nuevoId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -103,10 +122,13 @@ const marca = (de: "corte" | "cortesia"): Mensaje => ({ id: nuevoId(), de, texto
  * vienen del servidor y se pintan como texto. A la IA va la ruta, nunca lo que hay en la pantalla.
  */
 /** El historial se guarda por usuario: en la misma pestaña, quien entre después no ve el de otro. */
-export default function SupportChat({ usuario, nombre }: { usuario: string; nombre: string }) {
+export default function SupportChat({ usuario, nombre, v }: { usuario: string; nombre: string; v: string }) {
   const clave = `${CLAVE_AYUDA}:${usuario}`;
-  // El saludo solo se pinta aquí: no va en el historial, ni a la IA, ni a las solicitudes.
-  const saludo: Mensaje = { id: "bienvenida", de: "ayuda", texto: `¡Hola${nombre ? `, ${nombre}` : ""}! 👋 Soy la asistente de Citadent. Cuéntame qué pasa y lo vemos ahora mismo.` };
+  const [revision, setRevision] = useState<Revision | null>(null);
+  const [revisando, setRevisando] = useState(false);
+  const [primero, setPrimero] = useState<string | null>(null); // lo que decía la bienvenida al empezar la conversación: ya no cambia
+  const revisadoRef = useRef(0);
+  const escritoRef = useRef(false); // algo escrito o pulsado en esta pantalla: se avisa antes de actualizar
   const [sinLeer, setSinLeer] = useState(0);
   const chatRef = useRef<string | null>(null);
   const [caso, setCaso] = useState<Caso | null>(null);
@@ -121,6 +143,8 @@ export default function SupportChat({ usuario, nombre }: { usuario: string; nomb
   const panelRef = useRef<HTMLElement>(null);
   const rutaRef = useRef(path);
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
+  // El saludo solo se pinta aquí: no va en el historial, ni a la IA, ni a las solicitudes.
+  const saludo: Mensaje = { id: "bienvenida", de: "ayuda", texto: `Hola${nombre ? `, ${nombre}` : ""}. ${mensajes.length ? (primero ?? "¿En qué te ayudo?") : (revision?.texto ?? REVISANDO)}` };
   const [chatId, setChatId] = useState<string | null>(null);
   const [cargado, setCargado] = useState(false);
   const [texto, setTexto] = useState("");
@@ -137,6 +161,9 @@ export default function SupportChat({ usuario, nombre }: { usuario: string; nomb
       setMensajes(previo.mensajes);
       setModo(previo.modo);
       setPaso(previo.paso);
+      try {
+        setPrimero(sessionStorage.getItem(`${clave}:inicio`));
+      } catch {}
     }
     setCargado(true);
   }, [clave]);
@@ -318,6 +345,52 @@ export default function SupportChat({ usuario, nombre }: { usuario: string; nomb
       .catch(() => {});
   }, [abierto]);
 
+  /**
+   * Autodiagnóstico. Sin conversación, el resultado va en la bienvenida; con una en curso no se vuelve a saludar y solo se
+   * añade si hay una falla que no se había dicho (o si se pidió con «Revisar de nuevo»).
+   */
+  async function revisar(pedido: boolean) {
+    revisadoRef.current = Date.now();
+    setRevisando(true);
+    const r = await pedirRevision(v, chatRef.current);
+    setRevisando(false);
+    setRevision(r);
+    if (r.chatId && !chatRef.current) {
+      chatRef.current = r.chatId;
+      setChatId(r.chatId);
+    }
+    const marcaAvisado = `${clave}:avisado`;
+    let avisado: string[] = [];
+    try {
+      avisado = (sessionStorage.getItem(marcaAvisado) ?? "").split(",");
+      sessionStorage.setItem(marcaAvisado, r.claves.join(","));
+    } catch {}
+    const nuevo = r.claves.some((c) => !avisado.includes(c));
+    setMensajes((prev) => (prev.length && (pedido || nuevo) ? [...prev, { id: nuevoId(), de: "ayuda", texto: r.texto, revision: true }] : prev));
+  }
+
+  useEffect(() => {
+    if (!abierto || !cargado || Date.now() - revisadoRef.current < CADA_REVISION_MS) return;
+    void revisar(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abierto, cargado]);
+
+  useEffect(() => {
+    escritoRef.current = false;
+    const anotar = (e: Event) => {
+      if ((e.target as Element).closest?.(e.type === "click" ? "main button" : "main")) escritoRef.current = true;
+    };
+    for (const tipo of ["input", "change", "click"]) document.addEventListener(tipo, anotar, true);
+    return () => {
+      for (const tipo of ["input", "change", "click"]) document.removeEventListener(tipo, anotar, true);
+    };
+  }, [path]);
+
+  function actualizar() {
+    if ((escritoRef.current || texto.trim()) && !window.confirm("Tienes algo escrito sin guardar y se perderá. ¿Actualizar ahora?")) return;
+    location.reload();
+  }
+
   // La lista salta al comienzo del último mensaje: en pantallas bajas la respuesta quedaba fuera de la vista.
   useEffect(() => {
     const lista = listaRef.current;
@@ -348,12 +421,18 @@ export default function SupportChat({ usuario, nombre }: { usuario: string; nomb
     const idUsuario = nuevoId();
     setError("");
     setEnviando(true);
+    if (!mensajes.length && revision) {
+      setPrimero(revision.texto);
+      try {
+        sessionStorage.setItem(`${clave}:inicio`, revision.texto);
+      } catch {}
+    }
     setMensajes((prev) => [...prev, { id: idUsuario, de: "usuario", texto: limpio }]);
     if (opcion === undefined) setTexto("");
 
     let res: Response;
     try {
-      res = await fetch("/api/soporte/mensaje", POST_OPCIONES({ ...(chatId ? { chatId } : {}), texto: limpio, pantalla: path, codigo: ultimoError(), ...(mensajes.at(-1)?.de === "cortesia" ? { saludado: true } : {}) }));
+      res = await fetch("/api/soporte/mensaje", POST_OPCIONES({ ...(chatId ? { chatId } : {}), texto: limpio, pantalla: path, codigo: ultimoError(), ...(mensajes.at(-1)?.de === "cortesia" || mensajes.at(-1)?.revision || (!mensajes.length && revision?.estado === "mal") ? { saludado: true } : {}) }));
     } catch {
       setEnviando(false);
       setMensajes((prev) => prev.filter((m) => m.id !== idUsuario));
@@ -473,6 +552,11 @@ export default function SupportChat({ usuario, nombre }: { usuario: string; nomb
                 ),
               )}
             </ul>
+            {revision?.actualizar && (
+              <div className="actions">
+                <button type="button" className="button primary" onClick={actualizar}>Actualizar</button>
+              </div>
+            )}
             {!enviando && ultimo && ultimo.de === "ayuda" && opcionesDe(ultimo.texto).length > 0 && (
               <div className="actions support-opciones">
                 {opcionesDe(ultimo.texto).map((o) => (
@@ -495,6 +579,9 @@ export default function SupportChat({ usuario, nombre }: { usuario: string; nomb
                 />
               </label>
               <div className="support-foot">
+                <button type="button" className="button ghost support-revisar" disabled={revisando} onClick={() => revisar(true)}>
+                  {revisando ? "Revisando…" : "Revisar de nuevo"}
+                </button>
                 <button type="submit" className="button primary" disabled={enviando || !texto.trim()}>
                   Enviar
                 </button>

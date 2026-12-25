@@ -1,10 +1,18 @@
 import { UserError } from "@/lib/core";
+import { anotarFalla, codigoDe } from "@/lib/fallas";
+import { diagnosticoPublico } from "@/lib/support/diagnostico";
 import { error, leerJson, respuestaJson } from "@/lib/support/http";
 import { ipDeVisitante } from "@/lib/support/ip";
 import { consultar, COOKIE_AYUDA, publicoActivo } from "@/lib/support/public";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+/** Estado general al abrir el chat sin sesión. */
+export async function GET(): Promise<Response> {
+  if (!publicoActivo()) return error("No encontrado", 404);
+  return respuestaJson(await diagnosticoPublico());
+}
 
 /** Sin sesión a propósito: límites y alcance en lib/support/public.ts. */
 export async function POST(req: Request): Promise<Response> {
@@ -23,6 +31,7 @@ export async function POST(req: Request): Promise<Response> {
   } catch (err) {
     if (err instanceof UserError) return error(err.message);
     console.error("soporte-publico: fallo interno:", err instanceof Error ? err.name : "desconocido");
+    void anotarFalla({ tipo: "soporte", codigo: codigoDe(err), ruta: "/api/soporte/publico" });
     return error("No se pudo responder. Usa la recuperación de acceso o inténtalo más tarde.", 500);
   }
 }

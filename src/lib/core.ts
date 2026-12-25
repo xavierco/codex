@@ -7,7 +7,9 @@ export type Role = "odontologo" | "asistente" | "admin" | "asistencial";
 export type User = { id: string; clinicId: string; fullName: string; role: Role; clinicName: string; ingreso?: Date; doctorId?: string | null };
 
 /** Error cuyo mensaje se puede mostrar al usuario. */
-export class UserError extends Error {}
+export class UserError extends Error {
+  override name = "UserError"; // así el registro de fallas lo distingue de una falla
+}
 
 /** Errores de un formulario, cada uno junto a su campo. */
 export class CamposError extends UserError {

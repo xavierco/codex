@@ -231,6 +231,10 @@
     transform: translate(min(var(--x) + var(--w) / 2 + 6px, 100vw - 34px), calc(var(--y) - 19px));
     transition: transform .55s cubic-bezier(.45, 1.35, .55, 1);
   }
+  /* En teléfono y tableta no asoma fuera del menú: así no pisa nada de la pantalla (p. ej. «Tu mañana»). */
+  @media (max-width: 1023px) {
+    html[data-tema][data-theme] .nav .muelita { width: 22px; height: 23px; transform: translate(min(var(--x) + var(--w) / 2 + 10px, 100vw - 26px), calc(var(--y) - 6px)); }
+  }
 
   /* ---------- Agenda ---------- */
   html[data-tema][data-theme] {

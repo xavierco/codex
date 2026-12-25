@@ -3,6 +3,7 @@
  * No tiene herramientas: no lee ni modifica la base.
  * Sin SUPPORT_AI_ENABLED="true" y ANTHROPIC_API_KEY, o ante cualquier fallo, devuelve null y el chat usa la guía local.
  */
+import { anotarFalla } from "@/lib/fallas";
 import Anthropic from "@anthropic-ai/sdk";
 import type { Role } from "../core";
 import { sinSaludo, unirPartes } from "./forma";
@@ -95,6 +96,7 @@ async function llamar(system: string, schema: Record<string, unknown>, messages:
   } catch (err) {
     // Solo el tipo y el código: nunca el contenido ni la clave.
     console.error("soporte-ia: fallo:", err instanceof Anthropic.APIError ? `HTTP ${err.status ?? "sin respuesta"} ${err.type ?? ""}` : "respuesta no válida");
+    void anotarFalla({ tipo: "soporte", codigo: err instanceof Anthropic.APIError ? `IA_${err.status ?? "sin_respuesta"}` : "IA_respuesta" });
     return null;
   }
 }

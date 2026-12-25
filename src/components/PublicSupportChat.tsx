@@ -11,7 +11,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent 
 
 type Mensaje = { de: "usuario" | "ayuda"; texto: string };
 
-const BIENVENIDA: Mensaje = { de: "ayuda", texto: "¡Hola! 👋 Soy la asistente de Citadent. Te ayudo a entrar a la app o te cuento cómo funciona. ¿Qué necesitas?" };
+const REVISANDO = "Hola. Dame un momento: estoy revisando la plataforma…";
 const MSG_ERROR = "No se pudo enviar. Revisa tu conexión o usa la recuperación de acceso.";
 const AVISO_TAPADO = "Tapé un dato por tu seguridad. No escribas códigos ni contraseñas aquí: van solo en su casilla del formulario.";
 /** En pantallas así el panel tapa el formulario y el teclado ocupa media pantalla. */
@@ -40,6 +40,8 @@ export default function PublicSupportChat({ pista = null, guia = [], contacto }:
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState("");
   const [agotado, setAgotado] = useState(false);
+  const [bienvenida, setBienvenida] = useState(REVISANDO);
+  const revisado = useRef(false);
   const [tapado, setTapado] = useState(false);
   const botonRef = useRef<HTMLButtonElement>(null);
   const campoRef = useRef<HTMLTextAreaElement>(null);
@@ -54,6 +56,16 @@ export default function PublicSupportChat({ pista = null, guia = [], contacto }:
     }
     document.addEventListener("focusin", alCampo);
     return () => document.removeEventListener("focusin", alCampo);
+  }, [abierto]);
+
+  // Al abrir por primera vez: revisión general, sin nada del consultorio ni de ningún usuario.
+  useEffect(() => {
+    if (!abierto || revisado.current) return;
+    revisado.current = true;
+    fetch("/api/soporte/publico", { cache: "no-store", signal: AbortSignal.timeout(10_000) })
+      .then((res) => res.json())
+      .then((d: { texto?: unknown }) => setBienvenida(`Hola. ${typeof d.texto === "string" ? d.texto : "¿En qué te ayudo?"}`))
+      .catch(() => setBienvenida("Hola. No pude conectar con el servidor: mira tu conexión a internet."));
   }, [abierto]);
 
   // La lista salta al comienzo del último mensaje.
@@ -139,7 +151,7 @@ export default function PublicSupportChat({ pista = null, guia = [], contacto }:
           <p className="notice warn support-aviso">Responde una IA. No escribas contraseñas, códigos ni datos de pacientes.</p>
           {pista && <DeviceHint texto={pista} />}
           <ul ref={listaRef} className="support-list" aria-live="polite">
-            {[BIENVENIDA, ...mensajes].map((m, i) => (
+            {[{ de: "ayuda" as const, texto: bienvenida }, ...mensajes].map((m, i) => (
               <li key={i} className="support-item">
                 <div className={`support-msg ${m.de}`}>{m.de === "usuario" ? m.texto : <TextoChat texto={m.texto} />}</div>
               </li>

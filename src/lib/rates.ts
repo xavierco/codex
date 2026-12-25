@@ -3,6 +3,7 @@ import tls from "node:tls";
 import { BCV_INTERMEDIATE_CA } from "./bcv-ca";
 import { parseBcvXls } from "./bcv-xls";
 import { audit, User, UserError } from "./core";
+import { anotarFalla, codigoDe } from "./fallas";
 import { Query, sql, transaction } from "./db";
 import { formatRate, parseRate } from "./money";
 import { addDays, dateKey, formatDate, isDateKey } from "./time";
@@ -141,6 +142,7 @@ export async function rellenarHistoria(hoy = dateKey(), descargar: (ruta: string
       tasas.push(...parseBcvXls(await descargar(ruta)).filter((t) => t.day >= desde));
     } catch (error) {
       console.error("No se pudo leer el histórico del BCV:", error instanceof Error ? error.message : "");
+      void anotarFalla({ tipo: "tasa", codigo: codigoDe(error) });
     }
   }
   if (!tasas.length) return 0;
@@ -167,7 +169,8 @@ async function faltaHoy(): Promise<boolean> {
   return rows.length > 0;
 }
 
-async function updateRate() {
+/** La misma vuelta del reloj, también para el autodiagnóstico: nunca pisa una tasa escrita a mano. */
+export async function updateRate() {
   const found = parseBcvPage((await downloadBcv()).toString("utf8"));
   if (!found) throw new Error("No se pudo leer la tasa en la página del BCV");
   const saved = await saveAutoRate(found);
@@ -190,13 +193,17 @@ export function startRateScheduler() {
     if (ocupado) return; // la vuelta anterior no ha terminado
     ocupado = true;
     try {
-      await updateRate().catch((error) => console.error("No se pudo actualizar la tasa del BCV:", error));
+      await updateRate().catch((error) => {
+        console.error("No se pudo actualizar la tasa del BCV:", error);
+        void anotarFalla({ tipo: "tasa", codigo: codigoDe(error) });
+      });
       if (Date.now() - historico >= CADA_HISTORICO && (await faltaHoy())) {
         historico = Date.now();
         console.log(`Histórico del BCV: ${await rellenarHistoria()} tasa(s) añadida(s).`);
       }
     } catch (error) {
       console.error("No se pudo completar el histórico del BCV:", error instanceof Error ? error.message : "");
+      void anotarFalla({ tipo: "tasa", codigo: codigoDe(error) });
     } finally {
       ocupado = false;
     }
@@ -215,6 +222,7 @@ export async function fetchBcvRate(user: User) {
     found = parseBcvPage((await downloadBcv()).toString("utf8"));
   } catch (error) {
     console.error("No se pudo consultar el BCV:", error);
+    void anotarFalla({ tipo: "tasa", codigo: codigoDe(error), clinicId: user.clinicId });
   }
   if (!found) throw new UserError("No se pudo leer la tasa en la página del BCV. Escríbala a mano.");
   await saveRate(user, found.day, found.rate, "bcv");
