@@ -36,7 +36,7 @@ function when(date: Date, now: Date): string {
 /** Primer nombre, respetando el tratamiento: «Dra. Ana Pérez» → «Dra. Ana». */
 export function shortName(name: string): string {
   const parts = name.replace(/\(.*?\)/g, "").trim().split(/\s+/);
-  return /^(dr|dra|sr|sra|lic|ing)\.?$/i.test(parts[0]) ? parts.slice(0, 2).join(" ") : (parts[0] ?? "");
+  return /^(dr|dra|doctor|doctora|od|odont|sr|sra|lic|ing)\.?$/i.test(parts[0]) ? parts.slice(0, 2).join(" ") : (parts[0] ?? "");
 }
 
 export function messageText(kind: ReminderKind, data: MessageData, now: Date = new Date()): string {
@@ -53,7 +53,7 @@ function compose(kind: ReminderKind, data: MessageData, now: Date): string {
     return `${hello}le recordamos ${cita} en ${data.clinic} ${at}.${ask} Si no es posible venir, avísenos para dar otro horario.`;
   }
   if (kind === "2h") {
-    return `${hello}${cita} en ${data.clinic} es ${at}.${data.address ? ` Dirección: ${data.address}.` : ""} ¡Le esperamos!`;
+    return `${hello}${cita} en ${data.clinic} es ${at}.${data.address ? ` Dirección: ${data.address}.` : ""} ¡Le esperamos! Responda SÍ para confirmar, NO si no puede venir, o ESTOY EN CAMINO.`;
   }
   if (kind === "nueva_fecha") {
     return `${hello}${cita} en ${data.clinic} quedó para ${at}. Si no le sirve, avísenos.`;

@@ -1,6 +1,6 @@
 # Consultorio odontológico (Venezuela)
 
-Agenda, pacientes, historia clínica con odontograma, archivos y consentimiento firmado. Cobros en USD y Bs, gastos, relación mensual para el contador y avisos de vencimientos. Recordatorios por WhatsApp y vista «Tu mañana». Invitación a control.
+Agenda, pacientes, historia clínica con odontograma, archivos y consentimiento firmado. Historia en papel: se fotografían las hojas (o se elige un PDF) y quedan como un documento en la ficha, sin IA ni servicios externos. Importar y exportar pacientes está en Ajustes. Cobros en USD y Bs, gastos, relación mensual para el contador y avisos de vencimientos. Recordatorios por WhatsApp y vista «Tu mañana». Invitación a control.
 Plan y obligaciones legales investigadas: carpeta `docs/`.
 
 ## Probar con datos ficticios
@@ -28,8 +28,18 @@ npm start
 - La primera vez aparece la pantalla para crear el consultorio. **Créelo antes de dejar que otros entren a la red.**
 - Desde el teléfono, en la misma WiFi: `http://IP-DE-LA-COMPUTADORA:3000`. Windows puede pedir permiso en el firewall.
 - En la red local la conexión va sin cifrar (HTTP). No la publique en internet así.
+- Ingreso con huella o Face ID: **apagado**. Solo se enciende con `PASSKEYS=on` y `APP_ORIGIN=https://su-dominio` (`APP_ORIGIN` sin `PASSKEYS` solo sirve para el botón de los correos).
 - Los datos quedan en `data/pg`. No ejecute dos copias de la app sobre la misma carpeta.
 - Con `DATABASE_URL` se usa un servidor PostgreSQL en vez de `data/pg`.
+
+## Periodontograma (en prueba)
+
+Pestaña junto al odontograma, con sus mismos permisos. 6 sitios por diente: sondaje, margen, sangrado, supuración, placa, movilidad y furcas. Ausentes e implantes se precargan del odontograma, sin modificarlo.
+
+- El borrador se guarda solo, por cambios sueltos: aguanta cortes de conexión (lo pendiente queda en el equipo hasta 24 h) y dos pestañas. «Cerrar y firmar» lo congela (la base no deja modificarlo); las correcciones van como notas.
+- El margen se guarda siempre con + = recesión. El signo que se ve, el orden de sondaje y si el sangrado se marca antes o después son preferencias del consultorio y no cambian los datos.
+- Un margen sin anotar no es 0: el nivel de inserción de ese sitio sale como estimado (`*`).
+- Sin diagnóstico automático y nada va a la IA. El aviso «En prueba» se quita cuando un odontólogo lo apruebe (`src/components/PerioEditor.tsx` y la página de la lista).
 
 ## Cobros y papeleo
 
@@ -39,7 +49,17 @@ npm start
 - **Caja → Gastos y compras:** guarde cada compra con foto o PDF del soporte.
 - **Papeleo → Relación del mes:** el paquete .zip trae el Excel (ventas, compras y detalle) y los soportes. Para PDF use «Imprimir o guardar PDF».
 - **Papeleo:** fechas por cumplir y documentos con vencimiento. Las fechas propuestas salen de `docs/01-obligaciones-venezuela.md`; confírmelas con su contador.
-- La asistente puede cobrar y anotar gastos; no ve Papeleo ni las relaciones, y no puede anular.
+- La asistente cobra, registra pagos, la tasa y el número de factura, y ve quién debe (y los cobros de un paciente en su ficha, «Ver cobros»). No ve lo recibido hoy, la deuda total, los cobros del mes, los gastos, Papeleo ni las relaciones, y no puede anular.
+
+## Varios médicos
+
+Hay dos usuarios: el dueño (odontólogo) y la asistente. Los otros médicos no tienen usuario: el dueño los lleva en **Ajustes → Médicos** (nombre, especialidad, activo o inactivo).
+
+- Con dos o más médicos activos, la cita pide «Médico», y la evolución, el cobro y el periodontograma «Atendido por». La agenda filtra y colorea por médico, y el choque de horario se mira por médico. Con uno solo no aparece nada de esto.
+- Lo escrito queda firmado y auditado por el usuario que lo escribe; el médico elegido es solo «Atendido por».
+- Desactivar un médico no borra ni cambia lo anterior. Lo anterior a la lista queda a nombre del dueño.
+- Remisiones: desde la ficha, «Remitir a otro médico»; se agendan desde ahí y quedan pendientes, agendadas o atendidas (`/remisiones`).
+- Quién puede usar cada pantalla, acción y API está en `src/lib/permisos.ts`; `tests/permisos.test.ts` falla si algo nuevo no figura.
 
 ## Recordatorios y «Tu mañana»
 
@@ -58,15 +78,49 @@ Botón **Seguimiento** en la agenda.
 - La conexión automática con WhatsApp Business y la recepción con IA quedan para después de un piloto: necesitan cuentas de pago y un servidor público.
 - El registro de llamadas perdidas está construido pero apagado (`MISSED_CALLS` en `src/lib/features.ts`).
 
+## Ayuda sin sesión (ingreso)
+
+Botón «Soporte 24/7» en `/ingresar` e `/inicio`. **Apagado** salvo `SUPPORT_PUBLIC_ENABLED=true`.
+
+- 3 consultas por visitante en 24 horas (cookie y hash de la IP). La IA usa `SUPPORT_AI_ENABLED` y `ANTHROPIC_API_KEY`; sin ellas, o con el tope de IA agotado, responde la guía local.
+- `SUPPORT_PUBLIC_AI_DAILY_LIMIT`: tope de llamadas a la IA en 24 horas entre todos los visitantes (30).
+- Detrás de un proxy (Caddy) ponga `SUPPORT_PUBLIC_TRUST_PROXY=true`; sin eso todos comparten un mismo cupo. Sin proxy no la ponga: permitiría falsear la IP.
+
+## Soporte con sesión
+
+La asistente de Citadent (IA) contesta con la guía de la app y, si no lo resuelve, registra ella misma una solicitud para soporte avanzado: cuando no sabe, cuando el usuario dice que sigue igual o cuando pide atención. Antes pregunta lo que falte (de a una, máximo 3). Sin IA funciona igual con textos fijos y la oferta de «sí». No recibe imágenes.
+
+- El número visible es AAAAMMDD-N (día de Caracas, un solo contador para la instalación); el id interno no cambia.
+- A la solicitud se le añade sola la pantalla, la versión, el navegador, la hora y el código de la última pantalla que falló.
+- Soporte contesta por la misma solicitud con `soporte-tickets` (tomar, avance, pedir, responder, cerrar), que habla con la app por un socket local del contenedor. El texto se muestra tal cual. La vista previa enseña lo que escribió el cliente y una marca; `--confirmar <marca>` no envía si luego cambió algo. A soporte se le avisa cuando el cliente lleva 20 segundos sin escribir.
+- El cliente ve en el chat en qué va (recibida, en revisión, causa encontrada, probando, lista, resuelta) y la hora del último cambio; lo marca soporte, nunca la IA.
+- Al contestar una pregunta de soporte, la IA solo clasifica (contestó, no sabe, se culpa, agradece, resuelto, a medias) y el código pone una frase fija. Si queda algo sin contestar, hay una sola repregunta. Solo un «sí» claro cierra.
+- Si el texto de la IA dice que pasó, registró o avisó sin haberlo hecho, el servidor registra la solicitud o cambia la frase.
+- Avisos fuera de la app, sin el texto del caso: novedades a los 2 minutos si no se leyeron; «falta un dato», como mucho 3 (2 o 15 minutos, 1 hora y al día siguiente, los dos últimos de 8:00 a 20:00 del país del teléfono) y la solicitud queda en pausa. Solo al correo confirmado, dentro del tope diario y dejando 30 envíos para recuperar contraseñas. Un envío fallido se reintenta una vez con la misma clave; si Meta no contesta, se esperan 10 minutos antes del correo.
+- WhatsApp está apagado. Para encenderlo: plantillas `soporte_respuesta` y `soporte_falta_info` aprobadas por Meta (textos en `src/lib/support/avisos.ts`), `SUPPORT_WHATSAPP_ENABLED=true` con WhatsApp en modo `live`, y el consentimiento de cada usuario. Con la bandera encendida, quien contesta a un aviso recibe una vez «Este número solo envía avisos» y no entra en «Respuestas por revisar»; si su número también es de un paciente, solo se toma así lo que cita el aviso o lo escrito cuando no hay un recordatorio de cita en 48 h.
+- Estados: abierto, espera_cliente, respondido (`en_curso`) y cerrado (`resuelto`).
+
+## Recuperar la cuenta por correo (Resend)
+
+- Al crear el consultorio son obligatorios el móvil del titular (+58 o +57) y el correo; si el envío falla o el correo está apagado, la cuenta se crea igual.
+- A quien le falta correo confirmado o teléfono se le recuerda en la pantalla de entrada («Ahora no» lo calla hasta otro ingreso o un día); a las asistentes se les recomienda, no se les exige.
+- Añadir el primer correo y añadir o cambiar el teléfono no piden contraseña. Cambiar un correo confirmado pide la contraseña o un código al correo anterior, y a este se le avisa.
+- El móvil es de la cuenta (no el del consultorio). El consentimiento para avisos por WhatsApp es opcional, guarda fecha y texto, y se quita en Ajustes → Mi cuenta.
+- Tras ingresar, el equipo guarda 90 días una cookie firmada con el identificador de la cuenta (no el correo). Con ella, `/recuperar` y el chat público muestran el correo enmascarado; salir la conserva y «No es mi cuenta» la borra.
+- En Soporte con sesión, las preguntas sobre el correo de recuperación se contestan con código, sin IA, y solo sobre la cuenta propia.
+
+**Apagado** salvo `RESET_EMAIL_ENABLED=true` y `RESEND_API_KEY`. Cada usuario confirma su correo en **Ajustes → Mi cuenta**.
+
+- Código de 8 caracteres, 15 minutos, 5 intentos, un solo uso. Topes por correo (5), IP (15 pedidos, 20 intentos) y envíos totales (`RESET_EMAIL_DAILY_LIMIT`, 80) en 24 horas.
+- Todos los correos salen de una sola plantilla (`src/lib/correo-plantilla.ts`): HTML con su versión en texto y el logo incrustado. El botón de los avisos de soporte apunta a `APP_ORIGIN` y abre el chat; sin esa variable no hay botón. Los correos con código no llevan enlaces.
+- Modo de prueba (no envía): `RESET_EMAIL_OUTBOX=/ruta/archivo`. Solo en pruebas o demo en memoria; con `DATABASE_URL` se ignora.
+- Detrás de un proxy use `SUPPORT_PUBLIC_TRUST_PROXY=true` (ver arriba): vale también aquí.
+
 ## Respaldo
 
-En la app: **Ajustes → Respaldo**. Elija una carpeta (lo mejor: disco externo, o una carpeta de OneDrive o Google Drive) y una contraseña.
+Las copias de seguridad se hacen en el servidor, fuera de la app. La app ya no ofrece respaldo propio ni hace copias sola.
 
-- Se hace solo mientras la app esté encendida: cada 2 horas si hubo cambios, y al menos una vez al día. Se guarda una copia por día durante 30 días.
-- La copia incluye todo (pacientes, historias, radiografías, firmas y usuarios) y va cifrada.
-- **Anote la contraseña fuera de la computadora.** Sin ella no hay forma de abrir el respaldo.
-
-### Recuperar los datos
+### Recuperar un respaldo antiguo de la app (`.odb`)
 
 Con la app apagada. Si existe `data/pg`, cámbiele el nombre antes (no la borre): la restauración nunca escribe encima.
 
@@ -74,13 +128,13 @@ Con la app apagada. Si existe `data/pg`, cámbiele el nombre antes (no la borre)
 node scripts/restore.mjs "E:\Respaldos\respaldo-AAAA-MM-DD_HH-MM-SS.odb"
 ```
 
-Para solo comprobar que una copia sirve, sin escribir nada, agregue `--revisar` al final. Conviene hacerlo una vez al mes.
+Para solo comprobar que una copia sirve, sin escribir nada, agregue `--revisar` al final.
 
 ## Contraseñas
 
 - Cada usuario cambia la suya en **Ajustes → Mi cuenta**.
 - El odontólogo debe generar ahí su **código de recuperación** y anotarlo fuera de la computadora. Sirve una vez, desde «Olvidé mi contraseña».
-- Si la asistente olvida la suya, el odontólogo le pone una nueva en **Ajustes → Usuarios**.
+- Si alguien no puede entrar, el odontólogo o un Admin le da una en **Usuarios → Dar contraseña temporal**.
 - Al restaurar un respaldo vuelven las contraseñas que había cuando se hizo la copia.
 
 Si se perdieron la contraseña y el código, en la computadora del consultorio y con la app apagada:

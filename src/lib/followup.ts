@@ -39,7 +39,7 @@ export async function dormantPatients(user: User, months: number, now: Date = ne
      where p.clinic_id=$1 and s.last_seen <= $2 and p.whatsapp_opt_in is distinct from false
        and coalesce(p.phone, p.guardian_phone) is not null
        and not exists (select 1 from appointments a where a.patient_id=p.id and a.starts_at > $3
-         and a.status in ('Pendiente','Confirmada','En sala'))
+         and a.status in ('Pendiente','Confirmada','En camino','En sala'))
      order by s.last_seen desc`,
     [user.clinicId, limit.toISOString(), now.toISOString()],
   );

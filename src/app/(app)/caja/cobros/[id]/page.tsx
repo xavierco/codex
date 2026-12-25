@@ -2,26 +2,32 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { addPaymentAction, invoiceAction } from "@/app/money-actions";
 import ActionForm from "@/components/ActionForm";
+import Comprobante from "@/components/Comprobante";
 import CopyButton from "@/components/CopyButton";
 import PaymentForm from "@/components/PaymentForm";
+import PrintButton from "@/components/PrintButton";
 import VoidForm from "@/components/VoidForm";
 import { balanceOf, getCharge, invoiceText, paymentsWhere } from "@/lib/billing";
+import { firmado, medicos } from "@/lib/doctors";
+import { hasLogo } from "@/lib/logo";
+import { esAdmin } from "@/lib/permisos";
 import { formatBs, formatMoney, formatRate, formatUsd, methodOf } from "@/lib/money";
-import { rateFor } from "@/lib/rates";
-import { requireUser } from "@/lib/session";
+import { tasaDelDia } from "@/lib/rates";
+import { requirePermiso } from "@/lib/guardas";
 import { dateKey, formatDate } from "@/lib/time";
 
 export default async function ChargePage({ params }: { params: Promise<{ id: string }> }) {
-  const user = await requireUser();
+  const user = await requirePermiso("/caja/cobros/[id]");
   const charge = await getCharge(user, (await params).id);
   if (!charge) notFound();
   const payments = await paymentsWhere(user, "y.charge_id = $2", [charge.id]);
   const balance = balanceOf(charge);
   const today = dateKey();
-  const rate = balance ? await rateFor(user, today) : null;
+  const tasa = balance ? await tasaDelDia(user, today) : null;
   const path = `/caja/cobros/${charge.id}`;
-  const dentist = user.role === "odontologo";
+  const dentist = esAdmin(user);
   const needsCreditNote = !!charge.voided && !!charge.invoice_number;
+  const medico = firmado(await medicos(user), charge.doctor_id, charge.doctor_name, charge.doctor_specialty, new Date(charge.created_at));
 
   const numberForm = (creditNote: boolean) => (
     <ActionForm action={invoiceAction.bind(null, charge.id, creditNote)} submit="Anotar número" resetOnOk>
@@ -34,9 +40,13 @@ export default async function ChargePage({ params }: { params: Promise<{ id: str
   );
 
   return (
-    <div className="stack">
-      <h1>Cobro</h1>
-      <p><Link href={`/pacientes/${charge.patient_id}`}><strong>{charge.patient_name}</strong></Link> <span className="muted">· {formatDate(charge.on_date)}</span></p>
+    <div className="stack cobro">
+      <Comprobante charge={charge} payments={payments} medico={medico} consultorio={user.clinicName} logo={await hasLogo(user.clinicId)} />
+      <div className="split">
+        <h1>Cobro</h1>
+        <PrintButton />
+      </div>
+      <p><Link href={`/pacientes/${charge.patient_id}`}><strong>{charge.patient_name}</strong></Link> <span className="muted">· {formatDate(charge.on_date)}{medico ? ` · Atendido por ${medico}` : ""}</span></p>
       {charge.voided && <p className="notice error"><strong>Anulado:</strong> {charge.voided}</p>}
 
       <section className="card stack">
@@ -65,14 +75,15 @@ export default async function ChargePage({ params }: { params: Promise<{ id: str
       )}
 
       {balance > 0 && (
-        <section className="card stack">
+        <section className="card stack no-print">
           <h2>Registrar pago</h2>
-          <PaymentForm action={addPaymentAction.bind(null, charge.id)} balance={balance} today={today} savedRate={rate ? formatRate(rate.rate) : ""} />
+          <p className="muted small">Para abonos o pagos posteriores de este cobro.</p>
+          <PaymentForm action={addPaymentAction.bind(null, charge.id)} balance={balance} today={today} tasa={tasa!} />
         </section>
       )}
 
       {!charge.voided && (
-        <section className="card stack">
+        <section className={charge.invoice_number ? "card stack" : "card stack no-print"}>
           <h2>Factura</h2>
           {charge.invoice_number ? (
             <>

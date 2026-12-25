@@ -1,12 +1,11 @@
 import { UserError } from "@/lib/core";
 import { accountantPackage, monthReport, reportSheets } from "@/lib/report";
-import { currentUser } from "@/lib/session";
+import { apiPermiso } from "@/lib/guardas";
 import { buildXlsx } from "@/lib/xlsx";
 
 export async function GET(request: Request) {
-  const user = await currentUser();
-  if (!user) return new Response("No autorizado", { status: 401 });
-  if (user.role !== "odontologo") return new Response("No permitido", { status: 403 });
+  const user = await apiPermiso("GET /api/relacion");
+  if (user instanceof Response) return user;
   const url = new URL(request.url);
   const month = url.searchParams.get("mes") ?? "";
   const excel = url.searchParams.get("formato") === "excel";

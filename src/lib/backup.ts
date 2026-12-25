@@ -1,7 +1,8 @@
 import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { deriveKey, inspectBackup, newSalt, writeBackup } from "./backup-format";
-import { audit, requireDentist, User, UserError } from "./core";
+import { audit, User, UserError } from "./core";
+import { requireAdmin } from "./permisos";
 import { sql, transaction } from "./db";
 
 export const KEEP_DAYS = 30;
@@ -72,7 +73,7 @@ async function configOf(clinicId: string): Promise<Config | null> {
 }
 
 export async function backupStatus(user: User): Promise<BackupStatus | null> {
-  requireDentist(user);
+  requireAdmin(user);
   const config = await configOf(user.clinicId);
   if (!config) return null;
   const data = dataFolder();
@@ -88,7 +89,7 @@ export async function backupStatus(user: User): Promise<BackupStatus | null> {
 }
 
 export async function saveBackupConfig(user: User, input: { folder: string; password: string; password2: string }) {
-  requireDentist(user);
+  requireAdmin(user);
   const raw = input.folder.trim().replace(/^"(.*)"$/, "$1");
   if (!raw || !path.isAbsolute(raw)) throw new UserError("Escriba la ruta completa de la carpeta. Ejemplo: E:\\Respaldos");
   const folder = path.resolve(/*turbopackIgnore: true*/ raw);
@@ -171,7 +172,7 @@ export async function runBackup(clinicId: string, now: Date = new Date()): Promi
 }
 
 export function backupNow(user: User) {
-  requireDentist(user);
+  requireAdmin(user);
   return runBackup(user.clinicId);
 }
 

@@ -26,6 +26,7 @@ beforeAll(async () => {
   await setupClinic("Consultorio Test", "", { fullName: "Dra Prueba", username: "dra", password });
   dentist = (await userBySession(await login("dra", password)))!;
   await addAssistant(dentist, { fullName: "Asistente Prueba", username: "asis", password });
+  await sql("update users set must_change=false where username='asis'"); // ya cambió la inicial
   assistant = (await userBySession(await login("asis", password)))!;
 }, 60_000);
 
@@ -36,7 +37,7 @@ afterAll(async () => {
 const visit = (hoursLeft: number, more: Partial<Visit> = {}): Visit => ({
   id: "c", patient_id: "p", patient_name: "Ana Pérez", phone: "+584141234567", guardian_name: null, guardian_phone: null, whatsapp_opt_in: true,
   starts_at: new Date(now.getTime() + hoursLeft * 3_600_000), ends_at: now, created_at: new Date(now.getTime() - 72 * 3_600_000),
-  status: "Pendiente", reason: "Endodoncia", sent: {}, ...more,
+  status: "Pendiente", reason: "Endodoncia", doctor_id: null, sent: {}, ...more,
 });
 
 describe("cuándo toca cada recordatorio", () => {
@@ -49,6 +50,11 @@ describe("cuándo toca cada recordatorio", () => {
     expect(reminderDue(visit(1, { sent: { "2h": now } }), now)).toBeNull();
     expect(reminderDue(visit(-1), now)).toBeNull();
     expect(reminderDue(visit(1, { status: "Cancelada" }), now)).toBeNull();
+  });
+
+  it("En camino no recibe recordatorios", () => {
+    expect(reminderDue(visit(2, { status: "En camino" }), now)).toBeNull();
+    expect(reminderDue(visit(20, { status: "En camino" }), now)).toBeNull();
   });
 
   it("no manda el de 24 h si la cita se acaba de crear", () => {

@@ -3,6 +3,8 @@
 import { useState } from "react";
 import type { FormState } from "@/app/actions";
 import ActionForm from "@/components/ActionForm";
+import MedicoSelect from "@/components/MedicoSelect";
+import type { Medico } from "@/lib/doctors";
 import { PROCEDURES } from "@/lib/catalog";
 
 const FIELDS = [
@@ -16,7 +18,9 @@ const FIELDS = [
 
 type Values = Record<(typeof FIELDS)[number][0], string>;
 
-export default function VisitForm({ action, reason }: { action: (s: FormState, f: FormData) => Promise<FormState>; reason: string }) {
+export default function VisitForm({ action, reason, medicos, medico }: { action: (s: FormState, f: FormData) => Promise<FormState>; reason: string; medicos: Medico[]; medico: string | null }) {
+  // Controlado: React vacía el formulario tras un intento fallido y no debe volver al médico propuesto.
+  const [elegido, setElegido] = useState(medico);
   const [values, setValues] = useState<Values>({ reason, findings: "", diagnosis: "", treatment: "", indications: "", next_step: "" });
 
   // La plantilla completa lo vacío y suma al final; nunca borra lo ya escrito.
@@ -32,6 +36,7 @@ export default function VisitForm({ action, reason }: { action: (s: FormState, f
 
   return (
     <ActionForm action={action} submit="Guardar en la historia" confirm="Una vez guardada no se puede editar, solo agregar notas. ¿Guardar?">
+      <MedicoSelect key={elegido} opciones={medicos} actual={elegido} onChange={setElegido} />
       <div className="actions" role="group" aria-label="Plantillas">
         {PROCEDURES.map((p) => <button type="button" key={p.label} className="button chip" onClick={() => apply(p)}>{p.label}</button>)}
       </div>

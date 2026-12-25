@@ -12,7 +12,7 @@ import { ageOn, caracasInstant, dateKey } from "@/lib/time";
 let dentist: User;
 let assistant: User;
 const day = "2027-03-10";
-const slot = (time: string, minutes = 60) => ({ date: day, time, minutes, reason: "Control" });
+const slot = (time: string, minutes = 60) => ({ date: day, time, minutes, reason: "Control", otraEseDia: day });
 const visit = { reason: "Control", findings: "Placa", diagnosis: "", treatment: "Profilaxis", indications: "", next_step: "" };
 
 beforeAll(async () => {
@@ -23,6 +23,7 @@ beforeAll(async () => {
   await setupClinic("Consultorio Test", "", { fullName: "Dra Prueba", username: "dra", password });
   dentist = (await userBySession(await login("DRA", password)))!;
   await addAssistant(dentist, { fullName: "Asistente Prueba", username: "asis", password });
+  await sql("update users set must_change=false where username='asis'"); // ya cambió la inicial
   assistant = (await userBySession(await login("asis", password)))!;
 }, 60_000);
 

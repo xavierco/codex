@@ -10,11 +10,13 @@ export function weekStart(day: string): string {
   return addDays(day, -((weekday + 6) % 7));
 }
 
-export default function WeekStrip({ selected, today, busy }: { selected: string; today: string; busy: Set<string> }) {
+export default function WeekStrip({ selected, today, busy, medico }: { selected: string; today: string; busy: Set<string>; medico?: string }) {
+  // El filtro por médico se conserva al cambiar de día.
+  const q = medico ? `&medico=${medico}` : "";
   const monday = weekStart(selected);
   const month = new Intl.DateTimeFormat("es-VE", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${selected}T12:00:00Z`));
   const arrow = (offset: number, label: string, icon: "left" | "right") => (
-    <Link className="icon-button" href={`/?dia=${addDays(selected, offset)}`} aria-label={label}><Icon name={icon} /></Link>
+    <Link className="icon-button" href={`/?dia=${addDays(selected, offset)}${q}`} aria-label={label}><Icon name={icon} /></Link>
   );
   return (
     <section className="stack">
@@ -28,7 +30,7 @@ export default function WeekStrip({ selected, today, busy }: { selected: string;
           const day = addDays(monday, i);
           const classes = ["day", day === selected && "selected", day === today && "today", busy.has(day) && "busy"].filter(Boolean).join(" ");
           return (
-            <Link key={day} className={classes} href={day === today ? "/" : `/?dia=${day}`} aria-current={day === selected ? "date" : undefined} aria-label={`${formatDay(day)}${busy.has(day) ? ", con citas" : ""}`}>
+            <Link key={day} className={classes} href={day === today && !q ? "/" : `/?dia=${day}${q}`} aria-current={day === selected ? "date" : undefined} aria-label={`${formatDay(day)}${busy.has(day) ? ", con citas" : ""}`}>
               <span>{name}</span>
               <strong>{Number(day.slice(8))}</strong>
               <em />

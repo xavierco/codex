@@ -1,11 +1,12 @@
 import { execFile, spawnSync } from "node:child_process";
+import { darClaveTemporal } from "@/lib/email-reset";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  addAssistant, changePassword, createRecoveryCode, deactivateUser, hasRecoveryCode, login, recoverAccount, setAssistantPassword, setupClinic, userBySession,
+  activarCuenta, addAssistant, changePassword, createRecoveryCode, deactivateUser, hasRecoveryCode, login, recoverAccount, setupClinic, userBySession,
 } from "@/lib/accounts";
 import type { User } from "@/lib/core";
 import { closeDb, sql } from "@/lib/db";
@@ -24,6 +25,7 @@ beforeAll(async () => {
   token = await login("dra", "primera-clave");
   dentist = (await userBySession(token))!;
   await addAssistant(dentist, { fullName: "Asistente Prueba", username: "asis", password: "clave-asistente" });
+  await sql("update users set must_change=false where username='asis'"); // ya cambió la inicial
   assistant = (await userBySession(await login("asis", "clave-asistente")))!;
 }, 60_000);
 
@@ -44,14 +46,16 @@ describe("cambio de contraseña", () => {
     await login("dra", "segunda-clave");
   });
 
-  it("el odontólogo le pone una nueva a la asistente, y nadie más puede", async () => {
+  it("el odontólogo le da una temporal a la asistente, y nadie más puede", async () => {
     const session = await login("asis", "clave-asistente");
-    await expect(setAssistantPassword(assistant, dentist.id, "intrusa-clave")).rejects.toThrow("Solo el odontólogo");
-    await expect(setAssistantPassword(dentist, dentist.id, "otra-clave-x")).rejects.toThrow("no encontrado");
+    await expect(darClaveTemporal(assistant, dentist.id)).rejects.toThrow("Solo el odontólogo");
+    await expect(darClaveTemporal(dentist, dentist.id)).rejects.toThrow("a sí mismo");
     for (let i = 0; i < 5; i++) await expect(login("asis", "mala")).rejects.toThrow("incorrectos");
     await expect(login("asis", "clave-asistente")).rejects.toThrow("Demasiados");
-    await setAssistantPassword(dentist, assistant.id, "clave-nueva-asis");
+    const { clave } = await darClaveTemporal(dentist, assistant.id);
     expect(await userBySession(session)).toBeNull();
+    await expect(login("asis", "clave-asistente")).rejects.toThrow("incorrectos");
+    await activarCuenta("asis", clave, "clave-nueva-asis");
     await login("asis", "clave-nueva-asis");
   });
 });

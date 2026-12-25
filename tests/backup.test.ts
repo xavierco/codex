@@ -22,6 +22,7 @@ import { closeDb, sql } from "@/lib/db";
 import { addAttachment, readAttachment, signConsent } from "@/lib/documents";
 import { addAddendum, addToothRecord, addVisit, patientHistory } from "@/lib/history";
 import { createPatient, saveClinicalProfile } from "@/lib/patients";
+import { abrirRevision, anotar, cerrar, guardar, revisiones } from "@/lib/perio-db";
 
 const password = "clave-de-prueba-1";
 const secret = "respaldo-de-prueba-ñ1";
@@ -62,6 +63,12 @@ async function seedMoney() {
   await addObligation(dentist, { title: "Declarar", due: "2027-01-31", repeats: "mensual", notes: "" });
   const [obligation] = await listObligations(dentist);
   await completeObligation(dentist, obligation.id, obligation.due_on);
+  // Una baja (se respalda) y una cola de WhatsApp (no se respalda).
+  await sql("insert into wa_optout (phone, source) values ('584141234567', 'baja')");
+  await sql(
+    "insert into wa_outbound (id, clinic_id, appointment_id, patient_id, kind, to_phone, appt_starts_at, template) values ('wa-prueba-1', (select id from clinics limit 1), $1, $2, 'r24', '584141234567', '2027-03-11T13:00:00Z', 'recordatorio')",
+    [appointmentId, patientId],
+  );
 }
 
 async function dumpAll() {
@@ -81,6 +88,7 @@ beforeAll(async () => {
   await setupClinic("Consultorio Test", "J-1", { fullName: "Dra Prueba", username: "dra", password });
   dentist = (await userBySession(await login("dra", password)))!;
   await addAssistant(dentist, { fullName: "Asistente Prueba", username: "asis", password });
+  await sql("update users set must_change=false where username='asis'"); // ya cambió la inicial
   assistant = (await userBySession(await login("asis", password)))!;
 
   patientId = await createPatient(dentist, { full_name: "José Núñez", id_type: "V", id_number: "12345678", birth_date: "1980-01-31" });
@@ -91,6 +99,11 @@ beforeAll(async () => {
   const visitId = await addVisit(dentist, patientId, visit);
   await addAddendum(dentist, visitId, "Aclaratoria");
   await addToothRecord(dentist, patientId, 36, "O", "caries");
+  const perio = await abrirRevision(dentist, patientId);
+  await guardar(dentist, patientId, perio, [["16.v.0.pd", 6], ["16.v.0.gm", 0]]);
+  await cerrar(dentist, patientId, perio, 1);
+  await anotar(dentist, patientId, perio, "Nota «periodontal»");
+  await abrirRevision(dentist, patientId); // y un borrador abierto
   attachmentId = await addAttachment(dentist, patientId, { kind: "radiografia", title: "Rx", fromPatient: true, bytes });
   await signConsent(dentist, patientId, { title: "T", body: "B", signerName: "José", signerId: "V-1", relationship: "paciente", signature: "data:image/png;base64,AAAA" });
   await seedMoney();
@@ -191,6 +204,8 @@ describe("copia y restauración", () => {
     const { backup_config: originalConfig, ...original } = before;
     expect(restored).toEqual(original);
     expect(restoredConfig).toHaveLength(originalConfig.length);
+    expect(restored.wa_optout).toHaveLength(1);
+    expect((await sql<{ n: number }>("select count(*)::int as n from wa_outbound"))[0].n).toBe(0);
 
     const user = (await userBySession(await login("dra", password)))!;
     expect((await patientHistory(user, patientId)).intact).toBe(true);

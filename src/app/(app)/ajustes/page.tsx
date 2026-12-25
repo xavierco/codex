@@ -1,35 +1,81 @@
-import { addAssistantAction, assistantPasswordAction, deactivateUserAction } from "@/app/actions";
+import Link from "next/link";
+import { removeLogoAction, setLogoNameAction, uploadLogoAction } from "@/app/actions";
 import { addServiceAction, fiscalDataAction, removeServiceAction } from "@/app/money-actions";
 import { hoursAction } from "@/app/reminder-actions";
 import AccountSection from "@/components/AccountSection";
 import ActionForm from "@/components/ActionForm";
-import BackupSection from "@/components/BackupSection";
-import { listUsers } from "@/lib/accounts";
+import Buscable from "@/components/Buscable";
+import Icon from "@/components/Icon";
+import LogoField from "@/components/LogoField";
 import { fiscalData, listServices } from "@/lib/billing";
+import { esAdmin } from "@/lib/permisos";
+import { hasLogo } from "@/lib/logo";
 import { formatUsd } from "@/lib/money";
 import { getHours, WEEKDAYS } from "@/lib/schedule";
-import { requireUser } from "@/lib/session";
+import { requirePermiso } from "@/lib/guardas";
 
 export default async function SettingsPage() {
-  const user = await requireUser();
-  if (user.role !== "odontologo") {
+  const user = await requirePermiso("/ajustes");
+  if (!esAdmin(user)) {
     return (
       <div className="stack">
         <h1>Ajustes</h1>
         <AccountSection user={user} />
-        <p className="muted">Los usuarios y el respaldo los administra el odontólogo.</p>
+        <p className="muted">Los usuarios los administra el odontólogo.</p>
       </div>
     );
   }
-  const users = await listUsers(user);
   const fiscal = await fiscalData(user);
   const services = await listServices(user);
   const hours = await getHours(user);
+  const logo = await hasLogo(user.clinicId);
+  const subirLogo = (
+    <ActionForm action={uploadLogoAction} submit="Subir logo" resetOnOk>
+      <LogoField />
+      {/* Con logo ya puesto, la casilla está una sola vez, abajo; al cambiar la imagen se conserva lo guardado. */}
+      {!logo.has
+        ? <label className="check"><input type="checkbox" name="show_name" defaultChecked /> Mostrar también el nombre del consultorio junto al logo (desmárcalo si tu logo ya trae el nombre)</label>
+        : logo.showName && <input type="hidden" name="show_name" value="on" />}
+    </ActionForm>
+  );
   return (
     <div className="stack">
       <h1>Ajustes</h1>
+      {/* En el teléfono la barra ya tiene seis opciones: Usuarios se abre desde aquí. */}
+      <Link className="card acceso-usuarios" href="/usuarios">
+        <i><Icon name="userPlus" size={28} /></i>
+        <span><strong>Usuarios</strong><br /><span className="muted small">Médicos y asistentes</span></span>
+        <span className="button primary">Abrir ›</span>
+      </Link>
+      <section className="card stack" id="logo">
+        <h2>Logo de tu consultorio</h2>
+        <p className="muted">Se muestra en el menú de la computadora y arriba en el teléfono.</p>
+        {!logo.has ? subirLogo : (
+          <>
+            <img className="logo-preview" src={`/api/clinica/logo?v=${logo.version}`} alt="Logo del consultorio" width={64} height={64} />
+            <details>
+              <summary>Cambiar o quitar el logo</summary>
+              <div className="stack">
+                {subirLogo}
+                <ActionForm action={setLogoNameAction} submit="Guardar">
+                  <label className="check"><input type="checkbox" name="show_name" defaultChecked={logo.showName} /> Mostrar también el nombre del consultorio junto al logo (desmárcalo si tu logo ya trae el nombre)</label>
+                </ActionForm>
+                <ActionForm action={removeLogoAction} submit="Quitar logo" className="inline" buttonClass="button danger" confirm="¿Quitar el logo del consultorio?" />
+              </div>
+            </details>
+          </>
+        )}
+      </section>
       <AccountSection user={user} />
-      <BackupSection user={user} />
+      <section className="card stack">
+        <h2>Importar y exportar pacientes</h2>
+        <p className="muted">Trae su lista desde Excel o CSV, o descárguela.</p>
+        <div className="actions">
+          <Link className="button" href="/pacientes/importar">Importar</Link>
+          <a className="button" href="/api/pacientes/exportar?formato=excel">Exportar Excel</a>
+          <a className="button" href="/api/pacientes/exportar?formato=csv">Exportar CSV</a>
+        </div>
+      </section>
       <section className="card stack">
         <h2>Datos fiscales</h2>
         <p className="muted">Encabezan las relaciones que entrega al contador.</p>
@@ -58,50 +104,30 @@ export default async function SettingsPage() {
           </div>
         </ActionForm>
       </section>
-      <section className="card stack">
+      <section className="card stack" id="precios">
         <h2>Lista de precios</h2>
-        <p className="muted">Aparecen como botones al hacer un cobro.</p>
-        {services.map((s) => (
-          <div className="line" key={s.id}>
-            <span>{s.name} · {formatUsd(s.price_usd_cents)}</span>
-            <ActionForm action={removeServiceAction.bind(null, s.id)} submit="Quitar" className="inline" buttonClass="button ghost" />
-          </div>
-        ))}
+        <p className="muted">Aparecen en esta lista al hacer un cobro.</p>
+        <div className="actions">
+          <Link className="button" href="/ajustes/precios/importar">Importar</Link>
+          <a className="button" href="/api/precios/exportar?formato=excel">Exportar Excel</a>
+          <a className="button" href="/api/precios/exportar?formato=csv">Exportar CSV</a>
+        </div>
+        <Buscable items={services.map((s) => ({
+          id: s.id,
+          texto: s.name,
+          nodo: (
+            <div className="precio">
+              <span className="nombre">{s.name}</span>
+              <span className="cifra">{formatUsd(s.price_usd_cents)}</span>
+              <ActionForm action={removeServiceAction.bind(null, s.id)} submit="Quitar" className="inline" buttonClass="button ghost" />
+            </div>
+          ),
+        }))} />
         <ActionForm action={addServiceAction} submit="Agregar a la lista" resetOnOk>
           <div className="row">
             <label>Tratamiento <input name="name" required /></label>
             <label className="narrow">USD <input name="price" inputMode="decimal" required /></label>
           </div>
-        </ActionForm>
-      </section>
-      <section className="stack">
-        <h2>Usuarios</h2>
-        {users.map((u) => (
-          <div className="card" key={u.id}>
-            <div className="split">
-              <p><strong>{u.full_name}</strong><br /><span className="muted">{u.username} · {u.role === "odontologo" ? "Odontólogo" : "Asistente"}{u.active ? "" : " · desactivado"}</span></p>
-              {u.role === "asistente" && u.active && (
-                <ActionForm action={deactivateUserAction.bind(null, u.id)} submit="Desactivar" className="inline" buttonClass="button danger" confirm={`¿Desactivar a ${u.full_name}?`} />
-              )}
-            </div>
-            {u.role === "asistente" && u.active && (
-              <details>
-                <summary>Ponerle una contraseña nueva</summary>
-                <ActionForm action={assistantPasswordAction.bind(null, u.id)} submit="Guardar contraseña" resetOnOk>
-                  <label>Contraseña nueva (mínimo 8) <input name="password" type="password" autoComplete="new-password" minLength={8} required /></label>
-                </ActionForm>
-              </details>
-            )}
-          </div>
-        ))}
-      </section>
-      <section className="card stack">
-        <h2>Agregar asistente</h2>
-        <p className="muted">Ve la agenda y los datos de contacto. No ve la historia clínica.</p>
-        <ActionForm action={addAssistantAction} submit="Crear usuario" resetOnOk>
-          <label>Nombre y apellido <input name="full_name" required /></label>
-          <label>Usuario <input name="username" autoCapitalize="none" autoComplete="off" required /></label>
-          <label>Contraseña (mínimo 8) <input name="password" type="password" autoComplete="new-password" minLength={8} required /></label>
         </ActionForm>
       </section>
     </div>

@@ -1,23 +1,23 @@
 import Link from "next/link";
 import { addExpenseAction } from "@/app/money-actions";
+import CampoTasa from "@/components/CampoTasa";
 import UploadForm from "@/components/UploadForm";
 import VoidForm from "@/components/VoidForm";
 import { DOC_TYPES, EXPENSE_CATEGORIES, expensesBetween } from "@/lib/expenses";
-import { formatBs, formatMoney, formatRate } from "@/lib/money";
-import { rateFor } from "@/lib/rates";
+import { formatBs, formatMoney } from "@/lib/money";
+import { tasaDelDia } from "@/lib/rates";
 import { monthRange } from "@/lib/report";
-import { requireUser } from "@/lib/session";
+import { requirePermiso } from "@/lib/guardas";
 import { dateKey, formatDate } from "@/lib/time";
 
 export default async function ExpensesPage({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
-  const user = await requireUser();
+  const user = await requirePermiso("/caja/gastos");
   const today = dateKey();
   const { mes } = await searchParams;
   const month = mes && /^\d{4}-(0[1-9]|1[0-2])$/.test(mes) ? mes : today.slice(0, 7);
   const { from, to } = monthRange(month);
   const expenses = await expensesBetween(user, from, to);
-  const rate = await rateFor(user, today);
-  const dentist = user.role === "odontologo";
+  const tasa = await tasaDelDia(user, today);
   const total = expenses.filter((e) => !e.voided).reduce((t, e) => t + (e.doc_type === "nota_credito" ? -e.bs_cents : e.bs_cents), 0);
 
   return (
@@ -38,7 +38,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
           <div className="row">
             <label>Monto total <input name="amount" inputMode="decimal" required /></label>
             <label className="narrow">Moneda <select name="currency"><option value="VES">Bs.</option><option value="USD">USD</option></select></label>
-            <label>Tasa (solo USD) <input name="rate" inputMode="decimal" defaultValue={rate ? formatRate(rate.rate) : ""} /></label>
+            <CampoTasa inicial={tasa} etiqueta="Tasa (solo USD)" />
           </div>
           <label>Categoría <select name="category">{EXPENSE_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select></label>
           <label>Foto o PDF del soporte <input type="file" name="file" accept="image/jpeg,image/png,image/webp,application/pdf" /></label>
@@ -58,8 +58,8 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
             {formatDate(e.on_date)} · {DOC_TYPES.find((d) => d.key === e.doc_type)?.label} {e.doc_number} · {e.category}
             {e.currency === "USD" ? ` · ${formatBs(e.bs_cents)}` : ""}
           </p>
-          {dentist && e.has_support && <Link href={`/api/gastos/${e.id}`} target="_blank" prefetch={false}>Ver soporte</Link>}
-          {e.voided ? <p className="muted small">Anulado: {e.voided}</p> : dentist && <VoidForm kind="expense" id={e.id} path="/caja/gastos" />}
+          {e.has_support && <Link href={`/api/gastos/${e.id}`} target="_blank" prefetch={false}>Ver soporte</Link>}
+          {e.voided ? <p className="muted small">Anulado: {e.voided}</p> : <VoidForm kind="expense" id={e.id} path="/caja/gastos" />}
         </article>
       ))}
     </div>

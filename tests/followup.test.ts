@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { addAssistant, login, setupClinic, userBySession } from "@/lib/accounts";
 import { changeStatus, createAppointment } from "@/lib/appointments";
 import type { User } from "@/lib/core";
-import { closeDb } from "@/lib/db";
+import { closeDb, sql } from "@/lib/db";
 import { addMissedCall, dormantPatients, getCall, markFollowUp, openCalls, resolveCall, stopMessages } from "@/lib/followup";
 import { callBackText, controlText } from "@/lib/messages";
 import { createPatient, getPatient, updatePatient } from "@/lib/patients";
@@ -30,6 +30,7 @@ beforeAll(async () => {
   await setupClinic("Consultorio Test", "", { fullName: "Dra Prueba", username: "dra", password });
   dentist = (await userBySession(await login("dra", password)))!;
   await addAssistant(dentist, { fullName: "Asistente Prueba", username: "asis", password });
+  await sql("update users set must_change=false where username='asis'"); // ya cambió la inicial
   assistant = (await userBySession(await login("asis", password)))!;
 }, 60_000);
 

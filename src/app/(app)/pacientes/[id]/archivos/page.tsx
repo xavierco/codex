@@ -4,11 +4,11 @@ import UploadForm from "@/components/UploadForm";
 import PatientHeader from "@/components/PatientHeader";
 import { FILE_KINDS, listAttachments } from "@/lib/documents";
 import { getPatient } from "@/lib/patients";
-import { requireDentistPage } from "@/lib/session";
+import { requirePermiso } from "@/lib/guardas";
 import { formatDateTime } from "@/lib/time";
 
 export default async function FilesPage({ params }: { params: Promise<{ id: string }> }) {
-  const user = await requireDentistPage();
+  const user = await requirePermiso("/pacientes/[id]/archivos");
   const patient = await getPatient(user, (await params).id);
   if (!patient) notFound();
   const files = await listAttachments(user, patient.id);

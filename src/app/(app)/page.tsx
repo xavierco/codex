@@ -1,52 +1,82 @@
 import Link from "next/link";
 import AppointmentCard from "@/components/AppointmentCard";
+import ActionForm from "@/components/ActionForm";
 import AutoRefresh from "@/components/AutoRefresh";
+import EmailReminder from "@/components/EmailReminder";
+import AvisoTemporal from "@/components/AvisoTemporal";
 import Avatar from "@/components/Avatar";
 import Icon, { IconName } from "@/components/Icon";
 import WeekStrip, { weekStart } from "@/components/WeekStrip";
-import { hasRecoveryCode } from "@/lib/accounts";
-import { appointmentsOn, busyDays } from "@/lib/appointments";
-import { backupStatus, backupWarning } from "@/lib/backup";
+import { markReviewedAction } from "@/app/actions";
+import { appointmentsOn, busyDays, cruces } from "@/lib/appointments";
 import { MISSED_CALLS } from "@/lib/features";
+import { atendio, hayVarios, medicos } from "@/lib/doctors";
 import { openCalls } from "@/lib/followup";
 import { paperworkAlerts } from "@/lib/paperwork";
-import { dueReminders } from "@/lib/reminders";
+import { type Clave, esAdmin, puede } from "@/lib/permisos";
+import { dayVisits, dueReminders, messageData } from "@/lib/reminders";
 import { formatPhone } from "@/lib/patients";
-import { requireUser } from "@/lib/session";
+import { referrals } from "@/lib/referrals";
+import { requirePermiso } from "@/lib/guardas";
 import { BUSY } from "@/lib/statuses";
 import { dateKey, formatDay, formatTime, isDateKey } from "@/lib/time";
+import { type ReviewItem, reviewList } from "@/lib/whatsapp/review";
+import Llamar from "@/components/Llamar";
 
-const SHORTCUTS: { href: string; label: string; icon: IconName }[] = [
-  { href: "/manana", label: "Tu mañana", icon: "sun" },
-  { href: "/seguimiento", label: "Seguimiento", icon: "chat" },
-  { href: "/caja/cobrar", label: "Cobrar", icon: "wallet" },
-  { href: "/pacientes/nuevo", label: "Paciente nuevo", icon: "userPlus" },
+/** Texto para cada tipo de respuesta de WhatsApp que necesita una persona. */
+const REVIEW_LABEL: Record<string, string> = {
+  no_review: "No podrá ir",
+  reprog_review: "Pidió reprogramar",
+  cancelled_wa: "Canceló por WhatsApp",
+  moved_wa: "Reprogramó por WhatsApp",
+};
+
+const SHORTCUTS: { href: Clave; label: string; icon: IconName; tono: string }[] = [
+  { href: "/manana", label: "Tu mañana", icon: "sun", tono: "ambar" },
+  { href: "/seguimiento", label: "Seguimiento", icon: "chat", tono: "violeta" },
+  { href: "/caja/cobrar", label: "Cobrar", icon: "wallet", tono: "verde" },
+  { href: "/pacientes/nuevo", label: "Paciente nuevo", icon: "userPlus", tono: "azul" },
 ];
 
-export default async function AgendaPage({ searchParams }: { searchParams: Promise<{ dia?: string }> }) {
-  const user = await requireUser();
-  const { dia } = await searchParams;
+export default async function AgendaPage({ searchParams }: { searchParams: Promise<{ dia?: string; medico?: string }> }) {
+  const user = await requirePermiso("/");
+  const { dia, medico } = await searchParams;
   const today = dateKey();
   const day = dia && isDateKey(dia) ? dia : today;
-  const appointments = await appointmentsOn(user, day);
+  const todos = await medicos(user);
+  // En la dirección, el dueño es «dueno».
+  const clave = (id: string | null) => id || "dueno";
+  const delDia = await appointmentsOn(user, day);
+  const filtros = hayVarios(todos) ? todos.filter((m) => m.activo || delDia.some((a) => a.doctor_id === m.id)) : [];
+  // La agenda de un médico Asistencial abre en lo suyo; «Todos» la muestra entera.
+  const pedido = medico ?? (user.role === "asistencial" && user.doctorId ? user.doctorId : undefined);
+  const filtro = filtros.some((m) => clave(m.id) === pedido) ? pedido : undefined;
+  const appointments = filtro ? delDia.filter((a) => clave(a.doctor_id) === filtro) : delDia;
+  // Sobre todo el día: el filtro por médico no debe esconder el cruce.
+  const cruzadas = cruces(delDia);
+  const porAgendar = (await referrals(user)).filter((r) => r.status === "pendiente").length;
   const active = appointments.filter((a) => BUSY.includes(a.status));
   const pending = active.filter((a) => a.status === "Pendiente").length;
   const now = new Date();
-  const warning = user.role === "odontologo" ? backupWarning(await backupStatus(user), now) : null;
-  const needsCode = user.role === "odontologo" && !(await hasRecoveryCode(user));
 
-  const alerts = user.role === "odontologo" && day === today ? await paperworkAlerts(user) : [];
+  const alerts = esAdmin(user) && day === today ? await paperworkAlerts(user) : [];
 
   const calls = MISSED_CALLS ? (await openCalls(user)).length : 0;
   const toSend = (await dueReminders(user, now)).filter(({ visit }) => visit.whatsapp_opt_in).length;
 
   // La próxima cita de hoy que todavía no ha terminado.
-  const next = day === today ? appointments.find((a) => ["Pendiente", "Confirmada", "En sala"].includes(a.status) && new Date(a.ends_at) > now) : undefined;
+  const next = day === today ? appointments.find((a) => ["Pendiente", "Confirmada", "En camino", "En sala"].includes(a.status) && new Date(a.ends_at) > now) : undefined;
   const busy = await busyDays(user, weekStart(day), 7);
+  // Datos para «Enviar recordatorio» en las citas que están por venir.
+  const porVenir = (await dayVisits(user, day)).filter((v) => (v.status === "Pendiente" || v.status === "Confirmada") && v.starts_at > now);
+  const recordar = new Map(await Promise.all(porVenir.map(async (visit) => [visit.id, { visit, data: await messageData(user, visit) }] as const)));
+  const reviews = await reviewList(user, now);
 
   return (
     <div className="stack">
       <AutoRefresh />
+      <AvisoTemporal user={user} />
+      <EmailReminder user={user} />
       <div className="split">
         <div>
           <h1>{day === today ? "Hoy" : formatDay(day)}</h1>
@@ -54,7 +84,17 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
         </div>
         <Link className="button primary" href={`/citas/nueva?dia=${day}`}><Icon name="plus" size={18} /> Nueva cita</Link>
       </div>
-      <WeekStrip selected={day} today={today} busy={busy} />
+      <WeekStrip selected={day} today={today} busy={busy} medico={medico ?? filtro} />
+      {filtros.length > 0 && (
+        <nav className="actions" aria-label="Filtrar por médico">
+          <Link className={filtro ? "button chip" : "button chip selected"} href={`/?dia=${day}&medico=todos`}>Todos</Link>
+          {filtros.map((m) => (
+            <Link key={m.id} className={filtro === clave(m.id) ? "button chip selected" : "button chip"} href={`/?dia=${day}&medico=${clave(m.id)}`}>
+              <span className="punto" data-medico={m.color} />{m.nombre}
+            </Link>
+          ))}
+        </nav>
+      )}
       {next && (
         <section className="hero" aria-label="Próxima cita">
           <p className="label">{new Date(next.starts_at) <= now ? "Ahora" : "Próxima cita"}</p>
@@ -62,20 +102,20 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
             <Avatar name={next.patient_name} large />
             <div className="grow">
               <p><Link href={`/pacientes/${next.patient_id}`}><strong>{next.patient_name}</strong></Link></p>
-              <p className="small">{next.reason || "Sin motivo"}</p>
+              <p className="small">{next.reason || "Sin motivo"}{next.phone && <span className="solo-raton"> · {formatPhone(next.phone)}</span>}</p>
             </div>
           </div>
           <p className="when"><Icon name="clock" size={18} /> {formatTime(new Date(next.starts_at))} – {formatTime(new Date(next.ends_at))} · {next.status}</p>
           <div className="actions">
-            {next.phone && <a className="button grow" href={`tel:${next.phone}`} aria-label={`Llamar ${formatPhone(next.phone)}`}><Icon name="phone" size={18} /> Llamar</a>}
+            {next.phone && <Llamar phone={next.phone} copiar={false} className="button grow solo-tactil" label={`Llamar ${formatPhone(next.phone)}`}><Icon name="phone" size={18} /> Llamar</Llamar>}
             <Link className="button solid grow" href={`/pacientes/${next.patient_id}`}>Ver ficha</Link>
           </div>
         </section>
       )}
       <nav className="tiles" aria-label="Accesos">
-        {SHORTCUTS.map((s) => (
-          <Link key={s.href} className="tile" href={s.href}>
-            <i><Icon name={s.icon} size={22} /></i>
+        {SHORTCUTS.filter((s) => puede(user, s.href)).map((s) => (
+          <Link key={s.href} className="tile" href={s.href} data-tono={s.tono}>
+            <i><Icon name={s.icon} size={26} /></i>
             {s.label}
           </Link>
         ))}
@@ -85,18 +125,55 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
           {toSend} {toSend === 1 ? "recordatorio" : "recordatorios"} por enviar. <Link href="/manana">Enviar ahora</Link>
         </p>
       )}
-      {warning && <p className="notice warn">{warning} <Link href="/ajustes">Revisar respaldo</Link></p>}
-      {needsCode && <p className="notice warn">Si olvida su contraseña necesitará un código de recuperación. <Link href="/ajustes">Generarlo</Link></p>}
+      {porAgendar > 0 && (
+        <p className="notice warn">
+          {porAgendar} {porAgendar === 1 ? "remisión" : "remisiones"} por agendar. <Link href="/remisiones">Ver</Link>
+        </p>
+      )}
       {alerts.length > 0 && (
         <p className="notice warn">
           <strong>Papeleo:</strong> {alerts.slice(0, 3).join(" ")}{alerts.length > 3 ? ` Y ${alerts.length - 3} más.` : ""} <Link href="/papeleo">Ver</Link>
         </p>
       )}
+      {reviews.length > 0 && (
+        <section className="list-grid" aria-label="Respuestas por revisar">
+          <h2>Respuestas por revisar</h2>
+          {reviews.map((r) => <ReviewCard key={r.id} review={r} />)}
+        </section>
+      )}
       <p>{active.length} {active.length === 1 ? "cita" : "citas"}{pending ? ` · ${pending} sin confirmar` : ""}</p>
       {appointments.length === 0 && <p className="empty">No hay citas este día.</p>}
-      {appointments.map((a) => (
-        <AppointmentCard key={a.id} appointment={a} role={user.role} started={new Date(a.starts_at) <= now} />
-      ))}
+      <div className="cards-grid">
+        {appointments.map((a) => (
+          <AppointmentCard
+            key={a.id}
+            appointment={a}
+            cruce={cruzadas.get(a.id)}
+            role={user.role}
+            started={new Date(a.starts_at) <= now}
+            medico={atendio(todos, a.doctor_id) ? todos.find((m) => m.id === (a.doctor_id ?? "")) : undefined}
+            recordar={recordar.get(a.id)}
+          />
+        ))}
+      </div>
     </div>
+  );
+}
+
+/** Una respuesta de WhatsApp que pide llamada. Solo datos de cita y paciente, sin texto de los mensajes. */
+function ReviewCard({ review: r }: { review: ReviewItem }) {
+  return (
+    <article className="card">
+      <p>
+        <strong>{r.patient_name ?? "Paciente"}</strong> · {REVIEW_LABEL[r.action] ?? "Respuesta por revisar"}
+        {r.starts_at && <> · cita {formatDay(dateKey(r.starts_at))}, {formatTime(r.starts_at)}</>}
+        {r.phone && <span className="solo-raton"> · {formatPhone(r.phone)}</span>}
+      </p>
+      <div className="actions">
+        {r.phone && <Llamar phone={r.phone} className="button grow solo-tactil"><Icon name="phone" size={18} /> Llamar</Llamar>}
+        {r.appointment_id && <Link className="button grow" href={`/citas/${r.appointment_id}`}>Ver cita</Link>}
+      </div>
+      <ActionForm action={markReviewedAction.bind(null, r.id)} submit="Listo" buttonClass="button solid" />
+    </article>
   );
 }

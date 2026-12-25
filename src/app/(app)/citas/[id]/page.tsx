@@ -4,26 +4,30 @@ import { rescheduleAction } from "@/app/actions";
 import ActionForm from "@/components/ActionForm";
 import Reminder from "@/components/Reminder";
 import SlotFields from "@/components/SlotFields";
+import { appointmentsOn, cruces } from "@/lib/appointments";
+import { elegibles, medicos } from "@/lib/doctors";
 import { messageData, visitById } from "@/lib/reminders";
 import { freeSlots } from "@/lib/schedule";
-import { requireUser } from "@/lib/session";
+import { requirePermiso } from "@/lib/guardas";
 import { RESCHEDULABLE } from "@/lib/statuses";
 import { dateKey, formatDateTime, formatDay, formatTime } from "@/lib/time";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ nueva?: string; fecha?: string; hora?: string }> };
 
 export default async function ReschedulePage({ params, searchParams }: Props) {
-  const user = await requireUser();
+  const user = await requirePermiso("/citas/[id]");
   const visit = await visitById(user, (await params).id);
   if (!visit) notFound();
   const { nueva, fecha, hora } = await searchParams;
 
   // Recién reprogramada: falta avisar al paciente.
   if (nueva) {
+    const cruce = cruces(await appointmentsOn(user, dateKey(visit.starts_at))).get(visit.id);
     return (
       <div className="stack">
         <h1>Cita reprogramada</h1>
         <p><strong>{visit.patient_name}</strong><br />{formatDateTime(visit.starts_at)}</p>
+        {cruce && <p className="notice warn">Este paciente tiene otra cita que se cruza, a las {formatTime(new Date(cruce.starts_at))}.</p>}
         <div className="actions">
           <Reminder visit={visit} kind="nueva_fecha" data={await messageData(user, visit)} label="Avisar por WhatsApp" primary />
           <Link className="button" href={`/?dia=${dateKey(visit.starts_at)}`}>Ver en la agenda</Link>
@@ -34,7 +38,8 @@ export default async function ReschedulePage({ params, searchParams }: Props) {
 
   const minutes = Math.round((visit.ends_at.getTime() - visit.starts_at.getTime()) / 60_000);
   const allowed = RESCHEDULABLE.includes(visit.status);
-  const slots = allowed ? await freeSlots(user, minutes) : [];
+  const slots = allowed ? await freeSlots(user, minutes, 6, new Date(), visit.doctor_id) : [];
+  const todos = await medicos(user);
 
   return (
     <div className="stack">
@@ -63,7 +68,7 @@ export default async function ReschedulePage({ params, searchParams }: Props) {
       )}
       {allowed && (
         <ActionForm key={`${fecha}${hora}`} action={rescheduleAction.bind(null, visit.id)} submit="Guardar nuevo horario">
-          <SlotFields date={fecha ?? dateKey()} time={hora} reason={visit.reason} minutes={minutes} />
+          <SlotFields date={fecha ?? dateKey()} time={hora} reason={visit.reason} minutes={minutes} ignoreId={visit.id} medicos={elegibles(todos, visit.doctor_id)} medico={visit.doctor_id} />
         </ActionForm>
       )}
     </div>

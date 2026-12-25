@@ -1,11 +1,20 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Query } from "./db";
 
-export type Role = "odontologo" | "asistente";
-export type User = { id: string; clinicId: string; fullName: string; role: Role; clinicName: string };
+/** odontologo = el dueño que creó el consultorio. admin y asistencial: médicos con acceso. Ver permisos.ts. */
+export type Role = "odontologo" | "asistente" | "admin" | "asistencial";
+/** doctorId: la cuenta es de un médico de la lista, y lo que firma va a su nombre. */
+export type User = { id: string; clinicId: string; fullName: string; role: Role; clinicName: string; ingreso?: Date; doctorId?: string | null };
 
 /** Error cuyo mensaje se puede mostrar al usuario. */
 export class UserError extends Error {}
+
+/** Errores de un formulario, cada uno junto a su campo. */
+export class CamposError extends UserError {
+  constructor(public campos: Record<string, string>) {
+    super("Revise los campos marcados.");
+  }
+}
 
 export function newId(prefix: string): string {
   return `${prefix}-${randomUUID()}`;
@@ -13,10 +22,6 @@ export function newId(prefix: string): string {
 
 export function sha256(value: string | Uint8Array): string {
   return createHash("sha256").update(value).digest("hex");
-}
-
-export function requireDentist(user: User): void {
-  if (user.role !== "odontologo") throw new UserError("Solo el odontólogo puede hacer esto.");
 }
 
 export async function audit(query: Query, user: User, action: string, entity: string, entityId: string, detail = "") {

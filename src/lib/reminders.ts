@@ -11,6 +11,7 @@ const LATE_MINUTES = 20;
 const MISSED_DAYS = 7;
 
 export type Visit = {
+  doctor_id: string | null;
   id: string;
   patient_id: string;
   patient_name: string;
@@ -28,7 +29,7 @@ export type Visit = {
 };
 
 const SELECT = `select a.id, a.patient_id, p.full_name as patient_name, p.phone, p.guardian_name, p.guardian_phone, p.whatsapp_opt_in,
-  a.starts_at, a.ends_at, a.created_at, a.status, a.reason from appointments a join patients p on p.id = a.patient_id`;
+  a.starts_at, a.ends_at, a.created_at, a.status, a.reason, a.doctor_id from appointments a join patients p on p.id = a.patient_id`;
 
 async function visitsWhere(user: User, where: string, params: unknown[]): Promise<Visit[]> {
   const rows = await sql<Omit<Visit, "sent">>(`${SELECT} where a.clinic_id=$1 and ${where} order by a.starts_at`, [user.clinicId, ...params]);
@@ -89,7 +90,7 @@ export async function dueReminders(user: User, now: Date = new Date()): Promise<
 export async function nextBusyDay(user: User, now: Date = new Date()): Promise<string> {
   const tomorrow = addDays(dateKey(now), 1);
   const [row] = await sql<{ starts_at: Date }>(
-    `select starts_at from appointments where clinic_id=$1 and status in ('Pendiente','Confirmada') and starts_at >= $2 and starts_at < $3
+    `select starts_at from appointments where clinic_id=$1 and status in ('Pendiente','Confirmada','En camino') and starts_at >= $2 and starts_at < $3
      order by starts_at limit 1`,
     [user.clinicId, caracasInstant(tomorrow, "00:00")!.toISOString(), caracasInstant(addDays(tomorrow, 14), "00:00")!.toISOString()],
   );
@@ -97,14 +98,14 @@ export async function nextBusyDay(user: User, now: Date = new Date()): Promise<s
 }
 
 export async function dayVisits(user: User, day: string): Promise<Visit[]> {
-  return visitsWhere(user, "a.status in ('Pendiente','Confirmada','En sala','Atendida') and a.starts_at >= $2 and a.starts_at < $3", [
+  return visitsWhere(user, "a.status in ('Pendiente','Confirmada','En camino','En sala','Atendida') and a.starts_at >= $2 and a.starts_at < $3", [
     caracasInstant(day, "00:00")!.toISOString(), caracasInstant(addDays(day, 1), "00:00")!.toISOString(),
   ]);
 }
 
 /** Citas de hoy que ya debían haber empezado y nadie marcó. */
 export async function lateVisits(user: User, now: Date = new Date()): Promise<Visit[]> {
-  return visitsWhere(user, "a.status in ('Pendiente','Confirmada') and a.starts_at >= $2 and a.starts_at <= $3", [
+  return visitsWhere(user, "a.status in ('Pendiente','Confirmada','En camino') and a.starts_at >= $2 and a.starts_at <= $3", [
     caracasInstant(dateKey(now), "00:00")!.toISOString(), new Date(now.getTime() - LATE_MINUTES * 60_000).toISOString(),
   ]);
 }
@@ -116,7 +117,7 @@ export async function missedVisits(user: User, now: Date = new Date()): Promise<
     `a.status in ('No asistió','Cancelada') and a.starts_at >= $2 and a.starts_at < $3
      and not exists (select 1 from appointments n where n.rescheduled_from = a.id)
      and not exists (select 1 from appointments f where f.patient_id = a.patient_id and f.starts_at > $4
-       and f.status in ('Pendiente','Confirmada','En sala','Atendida'))`,
+       and f.status in ('Pendiente','Confirmada','En camino','En sala','Atendida'))`,
     [
       new Date(now.getTime() - MISSED_DAYS * 24 * HOUR).toISOString(),
       new Date(now.getTime() + MISSED_DAYS * 24 * HOUR).toISOString(),

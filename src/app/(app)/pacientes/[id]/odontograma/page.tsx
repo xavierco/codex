@@ -4,11 +4,11 @@ import PatientHeader from "@/components/PatientHeader";
 import { toothRecords } from "@/lib/history";
 import { chartState } from "@/lib/odontogram";
 import { getPatient } from "@/lib/patients";
-import { requireDentistPage } from "@/lib/session";
+import { requirePermiso } from "@/lib/guardas";
 import { ageOn } from "@/lib/time";
 
 export default async function OdontogramPage({ params }: { params: Promise<{ id: string }> }) {
-  const user = await requireDentistPage();
+  const user = await requirePermiso("/pacientes/[id]/odontograma");
   const patient = await getPatient(user, (await params).id);
   if (!patient) notFound();
   const chart = [...chartState(await toothRecords(user, patient.id))];

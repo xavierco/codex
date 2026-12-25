@@ -4,10 +4,11 @@ import { revalidatePath } from "next/cache";
 import type { FormState } from "@/app/actions";
 import { User, UserError } from "@/lib/core";
 import { addMissedCall, markFollowUp, resolveCall, stopMessages } from "@/lib/followup";
-import { requireUser } from "@/lib/session";
+import type { Clave } from "@/lib/permisos";
+import { requirePermiso } from "@/lib/guardas";
 
-async function run(fn: (user: User) => Promise<unknown>, ok = ""): Promise<FormState> {
-  const user = await requireUser();
+async function run(clave: Clave, fn: (user: User) => Promise<unknown>, ok = ""): Promise<FormState> {
+  const user = await requirePermiso(clave);
   try {
     await fn(user);
   } catch (error) {
@@ -21,18 +22,18 @@ async function run(fn: (user: User) => Promise<unknown>, ok = ""): Promise<FormS
 }
 
 export async function markFollowUpAction(patientId: string) {
-  await run((user) => markFollowUp(user, patientId));
+  await run("markFollowUpAction", (user) => markFollowUp(user, patientId));
 }
 
 export async function stopMessagesAction(patientId: string, _: FormState): Promise<FormState> {
-  return run((user) => stopMessages(user, patientId));
+  return run("stopMessagesAction", (user) => stopMessages(user, patientId));
 }
 
 export async function addCallAction(_: FormState, form: FormData): Promise<FormState> {
   const text = (name: string) => String(form.get(name) ?? "");
-  return run((user) => addMissedCall(user, { phone: text("phone"), name: text("name"), note: text("note") }), "Anotada.");
+  return run("addCallAction", (user) => addMissedCall(user, { phone: text("phone"), name: text("name"), note: text("note") }), "Anotada.");
 }
 
 export async function resolveCallAction(id: string, _: FormState): Promise<FormState> {
-  return run((user) => resolveCall(user, id));
+  return run("resolveCallAction", (user) => resolveCall(user, id));
 }

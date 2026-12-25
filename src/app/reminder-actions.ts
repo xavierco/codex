@@ -6,7 +6,7 @@ import { UserError } from "@/lib/core";
 import type { ReminderKind } from "@/lib/messages";
 import { allowWhatsapp, markSent } from "@/lib/reminders";
 import { saveHours } from "@/lib/schedule";
-import { requireUser } from "@/lib/session";
+import { requirePermiso } from "@/lib/guardas";
 
 /** Las pantallas que muestran envíos o permisos. */
 function refresh() {
@@ -16,7 +16,7 @@ function refresh() {
 }
 
 export async function markSentAction(appointmentId: string, kind: ReminderKind) {
-  const user = await requireUser();
+  const user = await requirePermiso("markSentAction");
   try {
     await markSent(user, appointmentId, kind);
   } catch (error) {
@@ -26,7 +26,7 @@ export async function markSentAction(appointmentId: string, kind: ReminderKind) 
 }
 
 export async function allowWhatsappAction(patientId: string, _: FormState): Promise<FormState> {
-  const user = await requireUser();
+  const user = await requirePermiso("allowWhatsappAction");
   try {
     await allowWhatsapp(user, patientId);
   } catch (error) {
@@ -38,7 +38,7 @@ export async function allowWhatsappAction(patientId: string, _: FormState): Prom
 }
 
 export async function hoursAction(_: FormState, form: FormData): Promise<FormState> {
-  const user = await requireUser();
+  const user = await requirePermiso("hoursAction");
   try {
     await saveHours(user, {
       days: form.getAll("days").map(Number),

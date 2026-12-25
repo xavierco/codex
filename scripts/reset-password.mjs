@@ -63,7 +63,7 @@ try {
   }
   const password = await newPassword();
   if (password.length < MIN_PASSWORD) throw new Error(`La contraseña debe tener al menos ${MIN_PASSWORD} caracteres.`);
-  await db.query("update users set password_hash=$2 where id=$1", [user.id, await hashPassword(password)]);
+  await db.query("update users set password_hash=$2, invite_email=null, invite_expires_at=null, invite_sent_at=null where id=$1", [user.id, await hashPassword(password)]);
   await db.query("delete from sessions where user_id=$1", [user.id]);
   await db.query("insert into audit_log (clinic_id, user_id, action, entity, entity_id) values ($1,$2,'contraseña_restablecida_consola','user',$2)", [
     user.clinic_id,

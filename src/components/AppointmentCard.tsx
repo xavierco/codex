@@ -3,55 +3,123 @@ import { statusAction } from "@/app/actions";
 import ActionForm from "@/components/ActionForm";
 import Avatar from "@/components/Avatar";
 import Icon from "@/components/Icon";
+import Llamar, { CopiarNumero } from "@/components/Llamar";
+import Reminder, { sinRecordatorio } from "@/components/Reminder";
 import type { Appointment } from "@/lib/appointments";
 import type { Role } from "@/lib/core";
+import type { Medico } from "@/lib/doctors";
+import type { MessageData } from "@/lib/messages";
 import { formatPhone } from "@/lib/patients";
+import { esClinico } from "@/lib/permisos";
+import type { Visit } from "@/lib/reminders";
 import { RESCHEDULABLE, Status, TRANSITIONS } from "@/lib/statuses";
 import { formatTime } from "@/lib/time";
 
 const VERB: Record<Status, string> = {
   Pendiente: "Quitar confirmación",
-  Confirmada: "Confirmar",
+  Confirmada: "Confirmó",
+  "En camino": "En camino",
   "En sala": "Llegó",
   Atendida: "Marcar atendida",
   "No asistió": "No asistió",
-  Cancelada: "Cancelar cita",
+  Cancelada: "Canceló",
   Reprogramada: "",
 };
 
-export default function AppointmentCard({ appointment: a, role, started }: { appointment: Appointment; role: Role; started: boolean }) {
-  // Volver de «En sala» a «Confirmada» es deshacer «Llegó».
-  const verb = (next: Status) => (a.status === "En sala" && next === "Confirmada" ? "Deshacer llegada" : VERB[next]);
-  const actions = TRANSITIONS[a.status].filter((next) => next !== "No asistió" || started);
+/** Lo que va a la vista, en este orden; el resto de cambios de estado va en «Más». */
+const VISIBLES: Status[] = ["Confirmada", "En camino", "No asistió", "En sala", "Cancelada"];
+
+type Cita = Pick<Appointment, "id" | "patient_id" | "patient_name" | "starts_at" | "ends_at" | "status" | "reason"> & { phone?: string | null; provisional?: boolean };
+
+type Props = {
+  appointment: Cita; role: Role; started: boolean; medico?: Medico; cruce?: Pick<Appointment, "starts_at">;
+  /** Algo más junto al motivo (p. ej., la deuda). */
+  nota?: string;
+  /** Con esto, y si la cita está por venir, se ofrece el recordatorio. */
+  recordar?: { visit: Visit; data: MessageData };
+};
+
+export default function AppointmentCard({ appointment: a, role, started, medico, cruce, nota, recordar }: Props) {
+  const porLlegar = a.status === "Pendiente" || a.status === "Confirmada" || a.status === "En camino";
+  const enSala = a.status === "En sala";
+  const posibles = TRANSITIONS[a.status].filter((next) => next !== "No asistió" || started);
+  const aLaVista = VISIBLES.filter((next) => {
+    if (!posibles.includes(next)) return false;
+    if (enSala) return false; // «Confirmada» aquí es deshacer la llegada
+    if (next === "Confirmada") return a.status === "Pendiente";
+    // Pasada la hora y sin llegar, «No asistió» ocupa el sitio de «En camino».
+    return !(next === "En camino" && started && porLlegar);
+  });
+  if (enSala) aLaVista.push("Atendida");
+  const enMas = posibles.filter((next) => !aLaVista.includes(next));
+  const verb = (next: Status) => {
+    if (next === "Confirmada" && a.status === "En sala") return "Deshacer llegada";
+    if (next === "Confirmada" && a.status === "En camino") return "Deshacer en camino";
+    return VERB[next];
+  };
+  const boton = (next: Status) => (
+    <ActionForm
+      key={next}
+      action={statusAction.bind(null, a.id, next)}
+      submit={verb(next)}
+      className="inline"
+      buttonClass={next === "Cancelada" ? "button danger" : "button"}
+      confirm={next === "Cancelada" ? `¿Cancelar la cita de ${a.patient_name}?` : undefined}
+    />
+  );
+
+  const aviso = recordar && !started && (a.status === "Pendiente" || a.status === "Confirmada") ? recordar : null;
+  const kind = aviso && aviso.visit.starts_at.getTime() - Date.now() <= 2 * 3_600_000 ? "2h" : "24h";
+  const falta = aviso ? sinRecordatorio(aviso.visit) : null;
+  const recordatorio = aviso && !falta ? <Reminder visit={aviso.visit} kind={kind} data={aviso.data} label="Enviar recordatorio" /> : null;
+  const enviado = !!aviso?.visit.sent[kind];
+  const pedirPermiso = aviso && falta && aviso.visit.whatsapp_opt_in === null;
+  const hayMas = enMas.length > 0 || !!a.phone || !!falta;
+
   return (
-    <article className={`card status-${a.status.replace(/\s/g, "-").toLowerCase()}`}>
+    <article className={`card cita status-${a.status.replace(/\s/g, "-").toLowerCase()}`}>
       <div className="split">
         <p className="time"><Icon name="clock" size={16} /> {formatTime(new Date(a.starts_at))} – {formatTime(new Date(a.ends_at))}</p>
-        <span className="badge">{a.status}</span>
+        <div className="cab">
+          <span className="badge">{a.status}</span>
+          {hayMas && (
+            <details className="mas">
+              <summary>Más <span aria-hidden="true">⋯</span></summary>
+              <div>
+                {falta && <p className="muted small">Sin recordatorio: {falta.toLowerCase()}.</p>}
+                {pedirPermiso && <Reminder visit={aviso.visit} kind={kind} data={aviso.data} label="Enviar recordatorio" />}
+                {enMas.map(boton)}
+                {a.phone && <CopiarNumero phone={a.phone} />}
+              </div>
+            </details>
+          )}
+        </div>
       </div>
       <div className="person">
         <Avatar name={a.patient_name} />
-        <div>
+        <div className="grow">
           <p><Link href={`/pacientes/${a.patient_id}`}><strong>{a.patient_name}</strong></Link></p>
-          <p className="muted small">{a.reason || "Sin motivo"}{a.provisional ? " · ficha provisional" : ""}</p>
+          <p className="muted small">
+            {a.reason || "Sin motivo"}{a.provisional ? " · ficha provisional" : ""}{nota ? ` · ${nota}` : ""}
+            {a.phone && <span className="solo-raton"> · {formatPhone(a.phone)}</span>}
+          </p>
         </div>
+        {a.phone && (
+          <Llamar phone={a.phone} className="icon-button solo-tactil" label={`Llamar ${formatPhone(a.phone)}`} copiar={false}><Icon name="phone" /></Llamar>
+        )}
       </div>
-      <div className="actions">
-        {role === "odontologo" && (a.status === "En sala" || a.status === "Atendida") && (
+      {medico && (
+        <p className="small"><span className="punto" data-medico={medico.color} />{a.status === "Atendida" ? "Atendido por" : "Médico:"} {medico.nombre}</p>
+      )}
+      {cruce && <p className="notice warn small">Este paciente tiene otra cita que se cruza, a las {formatTime(new Date(cruce.starts_at))}.</p>}
+      {enviado && recordatorio && <p className="small muted">{recordatorio}</p>}
+      <div className="cita-botones">
+        {esClinico({ role }) && (enSala || a.status === "Atendida") && (
           <Link className="button primary" href={`/pacientes/${a.patient_id}/evolucion?cita=${a.id}`}>Escribir evolución</Link>
         )}
-        {a.phone && <a className="button" href={`tel:${a.phone}`}>Llamar {formatPhone(a.phone)}</a>}
-        {actions.map((next) => (
-          <ActionForm
-            key={next}
-            action={statusAction.bind(null, a.id, next)}
-            submit={verb(next)}
-            className="inline"
-            buttonClass={next === "Cancelada" ? "button danger" : "button"}
-            confirm={next === "Cancelada" ? `¿Cancelar la cita de ${a.patient_name}?` : undefined}
-          />
-        ))}
-        {RESCHEDULABLE.includes(a.status) && <Link className="button" href={`/citas/${a.id}`}>Reprogramar</Link>}
+        {!enviado && recordatorio}
+        {aLaVista.map(boton)}
+        {RESCHEDULABLE.includes(a.status) && <Link className="button" href={`/citas/${a.id}`}>Reprogramar cita</Link>}
       </div>
     </article>
   );

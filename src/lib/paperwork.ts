@@ -1,4 +1,5 @@
-import { audit, newId, requireDentist, User, UserError } from "./core";
+import { audit, newId, User, UserError } from "./core";
+import { requireAdmin } from "./permisos";
 import { sql, transaction } from "./db";
 import { detectMime, MAX_FILE_BYTES } from "./documents";
 import { dateKey, isDateKey } from "./time";
@@ -40,7 +41,7 @@ export function addMonths(day: string, months: number): string {
 }
 
 export async function listObligations(user: User): Promise<Obligation[]> {
-  requireDentist(user);
+  requireAdmin(user);
   return sql<Obligation>(
     "select id, title, notes, to_char(due_on,'YYYY-MM-DD') as due_on, repeats from obligations where clinic_id=$1 and active order by due_on, title",
     [user.clinicId],
@@ -48,7 +49,7 @@ export async function listObligations(user: User): Promise<Obligation[]> {
 }
 
 export function addObligation(user: User, input: { title: string; due: string; repeats: string; notes: string }) {
-  requireDentist(user);
+  requireAdmin(user);
   const title = input.title.trim().slice(0, 160);
   if (title.length < 3) throw new UserError("Escriba qué hay que hacer.");
   if (!isDateKey(input.due)) throw new UserError("Elija la fecha límite.");
@@ -71,7 +72,7 @@ export async function addSuggested(user: User): Promise<number> {
 }
 
 export function completeObligation(user: User, id: string, dueOn: string) {
-  requireDentist(user);
+  requireAdmin(user);
   return transaction(async (query) => {
     const [row] = await query<{ due_on: string; repeats: string }>(
       "select to_char(due_on,'YYYY-MM-DD') as due_on, repeats from obligations where id=$1 and clinic_id=$2 and active for update",
@@ -90,7 +91,7 @@ export function completeObligation(user: User, id: string, dueOn: string) {
 }
 
 export function removeObligation(user: User, id: string) {
-  requireDentist(user);
+  requireAdmin(user);
   return transaction(async (query) => {
     await query("update obligations set active=false where id=$1 and clinic_id=$2", [id, user.clinicId]);
     await audit(query, user, "obligacion_quitada", "obligation", id);
@@ -98,7 +99,7 @@ export function removeObligation(user: User, id: string) {
 }
 
 export async function listClinicDocuments(user: User): Promise<ClinicDocument[]> {
-  requireDentist(user);
+  requireAdmin(user);
   return sql<ClinicDocument>(
     `select id, title, to_char(expires_on,'YYYY-MM-DD') as expires_on, content is not null as has_file from clinic_documents
      where clinic_id=$1 and not archived order by expires_on nulls last, title`,
@@ -107,7 +108,7 @@ export async function listClinicDocuments(user: User): Promise<ClinicDocument[]>
 }
 
 export function addClinicDocument(user: User, input: { title: string; expires: string; file?: Uint8Array }) {
-  requireDentist(user);
+  requireAdmin(user);
   const title = input.title.trim().slice(0, 120);
   if (title.length < 3) throw new UserError("Escriba el nombre del documento.");
   if (input.expires && !isDateKey(input.expires)) throw new UserError("La fecha de vencimiento no es válida.");
@@ -126,7 +127,7 @@ export function addClinicDocument(user: User, input: { title: string; expires: s
 }
 
 export function archiveClinicDocument(user: User, id: string) {
-  requireDentist(user);
+  requireAdmin(user);
   return transaction(async (query) => {
     await query("update clinic_documents set archived=true where id=$1 and clinic_id=$2", [id, user.clinicId]);
     await audit(query, user, "documento_archivado", "clinic_document", id);
@@ -134,7 +135,7 @@ export function archiveClinicDocument(user: User, id: string) {
 }
 
 export async function readClinicDocument(user: User, id: string): Promise<{ title: string; mime: string; content: Uint8Array } | null> {
-  requireDentist(user);
+  requireAdmin(user);
   const rows = await sql<{ title: string; mime: string; content: Uint8Array }>(
     "select title, mime, content from clinic_documents where id=$1 and clinic_id=$2 and content is not null",
     [id, user.clinicId],
@@ -151,7 +152,7 @@ export function dueText(days: number): string {
 
 /** Se calculan al mirar: no hay avisos guardados que se dupliquen. */
 export async function paperworkAlerts(user: User, today: string = dateKey()): Promise<string[]> {
-  requireDentist(user);
+  requireAdmin(user);
   const obligations = (await listObligations(user))
     .filter((o) => daysUntil(o.due_on, today) <= OBLIGATION_NOTICE_DAYS)
     .map((o) => `${o.title}: ${dueText(daysUntil(o.due_on, today))}.`);

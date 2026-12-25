@@ -2,11 +2,11 @@ import { formatBs, formatUsd } from "@/lib/money";
 import PrintButton from "@/components/PrintButton";
 import { DOC_TYPES } from "@/lib/expenses";
 import { monthReport } from "@/lib/report";
-import { requireDentistPage } from "@/lib/session";
+import { requirePermiso } from "@/lib/guardas";
 import { addDays, dateKey, formatDate } from "@/lib/time";
 
 export default async function MonthReportPage({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
-  const user = await requireDentistPage();
+  const user = await requirePermiso("/papeleo/relacion");
   const { mes } = await searchParams;
   // Por defecto, el mes que ya cerró: es el que se entrega.
   const previous = addDays(`${dateKey().slice(0, 7)}-01`, -1).slice(0, 7);

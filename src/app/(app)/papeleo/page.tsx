@@ -7,11 +7,11 @@ import UploadForm from "@/components/UploadForm";
 import {
   daysUntil, DOCUMENT_NOTICE_DAYS, dueText, listClinicDocuments, listObligations, OBLIGATION_NOTICE_DAYS, REPEATS, SUGGESTED,
 } from "@/lib/paperwork";
-import { requireDentistPage } from "@/lib/session";
+import { requirePermiso } from "@/lib/guardas";
 import { dateKey, formatDate } from "@/lib/time";
 
 export default async function PaperworkPage() {
-  const user = await requireDentistPage();
+  const user = await requirePermiso("/papeleo");
   const today = dateKey();
   const obligations = await listObligations(user);
   const documents = await listClinicDocuments(user);
