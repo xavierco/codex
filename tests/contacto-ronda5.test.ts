@@ -6,7 +6,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { setupAction, contactAction } from "@/app/actions";
-import SetupPage from "@/app/inicio/page";
+import SetupPage from "@/app/(publico)/inicio/page";
 import EmailReminder from "@/components/EmailReminder";
 import { addAssistant, contactoDe, guardarContacto, login, userBySession } from "@/lib/accounts";
 import { deriveKey, newSalt, restoreBackup, writeBackup } from "@/lib/backup-format";

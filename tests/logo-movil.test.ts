@@ -84,6 +84,13 @@ describe("logo del consultorio en teléfono y en Ajustes", () => {
     expect(html.split('type="file"')).toHaveLength(2);
   });
 
+  it("con logo: la firma va una sola vez, al pie bajo el rol, y el nombre lleva su letra", async () => {
+    const html = await marco();
+    expect(html.split("Powered by Citadent")).toHaveLength(3); // menú y pie de página
+    expect(cabecera(html)).toContain('</span><span class="powered-by">Powered by Citadent</span>');
+    expect(html).toContain('<strong class="brand-clinic principal fuente-nombre">Consultorio Logo</strong>');
+  });
+
   it("si el logo ya trae el nombre, en el teléfono se oculta solo a la vista", async () => {
     await sql("update clinic_logos set show_name=false");
     expect(cabecera(await marco())).toContain('<span class="clinica visually-hidden">Consultorio Logo</span>');

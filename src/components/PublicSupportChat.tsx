@@ -4,18 +4,31 @@ import { flushSync } from "react-dom";
 import Link from "next/link";
 import DeviceHint from "@/components/DeviceHint";
 import TextoChat from "@/components/TextoChat";
+import { redactPublico } from "@/lib/support/redact";
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 type Mensaje = { de: "usuario" | "ayuda"; texto: string };
 
 const BIENVENIDA: Mensaje = { de: "ayuda", texto: "¡Hola! 👋 Soy la asistente de Citadent. Te ayudo a entrar a la app o te cuento cómo funciona. ¿Qué necesitas?" };
 const MSG_ERROR = "No se pudo enviar. Revisa tu conexión o usa la recuperación de acceso.";
+const AVISO_TAPADO = "Tapé un dato por tu seguridad. No escribas códigos ni contraseñas aquí: van solo en su casilla del formulario.";
+/** En pantallas así el panel tapa el formulario y el teclado ocupa media pantalla. */
+const angosto = () => window.matchMedia("(max-width: 799px)").matches;
+
+/** Lo que sale del chat: códigos, contraseñas y datos personales se tapan ya en el navegador. */
+export function prepararPregunta(escrito: string): { texto: string; tapado: boolean } {
+  const limpio = escrito.trim();
+  const texto = redactPublico(limpio).slice(0, 500);
+  return { texto, tapado: texto !== limpio };
+}
+
+type Props = { pista?: string | null; guia?: { titulo: string; respuesta: string }[]; contacto: string };
 
 /**
- * Ayuda de ingreso sin sesión. Va en el flujo de la página (no flota) para no tapar el formulario.
- * La conversación vive solo en esta vista y las respuestas se pintan como texto. Los límites los pone el servidor.
+ * Ayuda sin sesión, flotante. No lee los formularios de la página. La conversación vive solo en memoria, en el
+ * layout de las páginas públicas; las respuestas se pintan como texto. Los límites los pone el servidor.
  */
-export default function PublicSupportChat({ pista = null }: { pista?: string | null }) {
+export default function PublicSupportChat({ pista = null, guia = [], contacto }: Props) {
   const tituloId = useId();
   const panelId = useId();
   const [abierto, setAbierto] = useState(false);
@@ -24,12 +37,28 @@ export default function PublicSupportChat({ pista = null }: { pista?: string | n
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState("");
   const [agotado, setAgotado] = useState(false);
+  const [tapado, setTapado] = useState(false);
   const botonRef = useRef<HTMLButtonElement>(null);
   const campoRef = useRef<HTMLTextAreaElement>(null);
+  const listaRef = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
-    if (abierto) campoRef.current?.focus();
+    if (!abierto) return;
+    if (!angosto()) campoRef.current?.focus(); // en el teléfono no saca el teclado solo
+    // En el teléfono, al ir a llenar un campo de la página el panel se quita de en medio.
+    function alCampo(e: FocusEvent) {
+      if (angosto() && e.target instanceof HTMLElement && e.target.matches(".page input:not([type=checkbox]), .page textarea, .page select")) setAbierto(false);
+    }
+    document.addEventListener("focusin", alCampo);
+    return () => document.removeEventListener("focusin", alCampo);
   }, [abierto]);
+
+  // La lista salta al comienzo del último mensaje.
+  useEffect(() => {
+    const lista = listaRef.current;
+    const ultimo = lista?.lastElementChild as HTMLElement | null | undefined;
+    if (lista && ultimo) lista.scrollTop = ultimo.offsetTop - lista.offsetTop;
+  }, [mensajes, abierto]);
 
   function cerrar() {
     flushSync(() => setAbierto(false)); // el botón vuelve a mostrarse antes de darle el foco
@@ -38,8 +67,9 @@ export default function PublicSupportChat({ pista = null }: { pista?: string | n
 
   async function enviar(e?: FormEvent) {
     e?.preventDefault();
-    const limpio = texto.trim();
-    if (!limpio || enviando || agotado) return;
+    if (!texto.trim() || enviando || agotado) return;
+    const seguro = prepararPregunta(texto);
+    setTapado(seguro.tapado);
     setError("");
     setEnviando(true);
     try {
@@ -47,14 +77,14 @@ export default function PublicSupportChat({ pista = null }: { pista?: string | n
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ texto: limpio }),
+        body: JSON.stringify({ texto: seguro.texto }),
       });
       const datos = (await res.json()) as { respuesta?: unknown; agotado?: unknown; error?: unknown };
       if (!res.ok || typeof datos.respuesta !== "string") {
         setError(typeof datos.error === "string" ? datos.error : MSG_ERROR);
       } else {
         const respuesta = datos.respuesta;
-        setMensajes((prev) => [...prev, { de: "usuario", texto: limpio }, { de: "ayuda", texto: respuesta }]);
+        setMensajes((prev) => [...prev, { de: "usuario", texto: seguro.texto }, { de: "ayuda", texto: respuesta }]);
         setAgotado(datos.agotado === true);
         setTexto("");
       }
@@ -103,9 +133,9 @@ export default function PublicSupportChat({ pista = null }: { pista?: string | n
               Cerrar
             </button>
           </header>
-          <p className="notice warn support-aviso">Responde una IA. No escribas contraseñas ni datos de pacientes.</p>
+          <p className="notice warn support-aviso">Responde una IA. No escribas contraseñas, códigos ni datos de pacientes.</p>
           {pista && <DeviceHint texto={pista} />}
-          <ul className="support-list" aria-live="polite">
+          <ul ref={listaRef} className="support-list" aria-live="polite">
             {[BIENVENIDA, ...mensajes].map((m, i) => (
               <li key={i} className="support-item">
                 <div className={`support-msg ${m.de}`}>{m.de === "usuario" ? m.texto : <TextoChat texto={m.texto} />}</div>
@@ -113,11 +143,23 @@ export default function PublicSupportChat({ pista = null }: { pista?: string | n
             ))}
           </ul>
           {enviando && <p className="support-status">Escribiendo…</p>}
+          {tapado && <p className="notice warn support-aviso" role="alert">{AVISO_TAPADO}</p>}
           {error && <p className="notice error" role="alert">{error}</p>}
           {agotado ? (
-            <Link href="/recuperar" className="button primary">
-              Ir a recuperar el acceso
-            </Link>
+            <div className="stack">
+              <p>
+                Escríbenos a <a href={`mailto:${contacto}`}>{contacto}</a>. Estas respuestas siguen aquí:
+              </p>
+              {guia.map((g) => (
+                <details key={g.titulo}>
+                  <summary>{g.titulo}</summary>
+                  <div className="support-msg ayuda"><TextoChat texto={g.respuesta} /></div>
+                </details>
+              ))}
+              <Link href="/recuperar" className="button primary">
+                Ir a recuperar el acceso
+              </Link>
+            </div>
           ) : (
             <form className="support-form" onSubmit={enviar}>
               <label>

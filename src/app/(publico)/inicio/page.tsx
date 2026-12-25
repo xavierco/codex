@@ -3,11 +3,9 @@ import ActionForm from "@/components/ActionForm";
 import Brand from "@/components/Brand";
 import Campo from "@/components/Campo";
 import PersonaFields from "@/components/PersonaFields";
-import PublicSupportChat from "@/components/PublicSupportChat";
 import { hasUsers } from "@/lib/accounts";
 import { ACEPTO_WHATSAPP, PARA_QUE } from "@/lib/contacto";
-import { publicoActivo } from "@/lib/support/public";
-import { setupAction } from "../actions";
+import { setupAction } from "@/app/actions";
 import NewPasswordFields from "@/components/NewPasswordFields";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +27,6 @@ export default async function SetupPage() {
         <label className="check"><input type="checkbox" name="whatsapp_soporte" /> {ACEPTO_WHATSAPP}</label>
         <NewPasswordFields label="Contraseña (mínimo 8)" repeatLabel="Repita la contraseña" />
       </ActionForm>
-      {publicoActivo() && <PublicSupportChat />}
     </main>
   );
 }

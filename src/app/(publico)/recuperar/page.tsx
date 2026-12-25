@@ -9,7 +9,7 @@ import { hasUsers } from "@/lib/accounts";
 import { pistaDeEquipo, textoPista } from "@/lib/equipo";
 import { CONTACTO, correoActivo } from "@/lib/mail";
 import { marcaGuardada } from "@/lib/session";
-import { recoverAction } from "../actions";
+import { recoverAction } from "@/app/actions";
 import DeviceHint from "@/components/DeviceHint";
 import NewPasswordFields from "@/components/NewPasswordFields";
 

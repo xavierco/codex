@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import SiteFooter from "@/components/SiteFooter";
-import CondicionesPage from "@/app/condiciones/page";
+import CondicionesPage from "@/app/(publico)/condiciones/page";
 
 const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 const css = read("../src/app/globals.css");

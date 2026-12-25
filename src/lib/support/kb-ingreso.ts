@@ -2,6 +2,45 @@
 import { CONTACTO, MAX_POR_CORREO, MINUTOS, REMITENTE_CORREO } from "@/lib/mail";
 import type { Entrada } from "./kb";
 
+/** Lo que solo existe con la recuperación por correo. */
+const delCorreo = (enlace: string): Entrada[] => [
+  {
+    id: "codigo-no-sirve",
+    titulo: "El código del correo no sirve o ya venció",
+    palabras: ["no sirve", "no es valido", "invalido", "vencio", "vencido", "expiro", "codigo incorrecto", "no acepta"],
+    respuesta: [
+      "Revisa en este orden:",
+      `1) Usa solo el último código: al pedir otro, el anterior deja de servir; vence en ${MINUTOS} minutos y sirve una vez.`,
+      "2) Cópialo completo en «Código recibido»; no usa 0, O, 1, I ni L.",
+      "3) Tras 5 intentos fallidos ya no sirve: pulsa «Usar otro correo o pedir otro código» y usa el nuevo.",
+      "No escribas el código aquí. Si es tu código de recuperación de odontólogo, solo vale el último que generaste.",
+    ].join("\n"),
+  },
+  {
+    id: "otro-codigo",
+    titulo: "Pedir otro código",
+    palabras: ["otro codigo", "nuevo codigo", "reenviar", "volver a enviar", "enviar de nuevo", "pedir otro"],
+    respuesta: [
+      "Se pide así:",
+      `1) Pulsa «Usar otro correo o pedir otro código», debajo del formulario (si no lo ves, entra en ${enlace}).`,
+      "2) Escribe tu correo y pulsa «Enviarme el código».",
+      `3) Usa el más reciente, porque el anterior deja de servir; hay un máximo de ${MAX_POR_CORREO} pedidos por correo al día.`,
+    ].join("\n"),
+  },
+  {
+    id: "que-correo",
+    titulo: "No recuerdas con qué correo te registraste",
+    palabras: ["que correo", "cual correo", "no recuerdo el correo", "no recuerdo mi correo", "olvide el correo", "olvide mi correo"],
+    respuesta: [
+      "Por seguridad, aquí no puedo decirte qué correo está en tu cuenta. Haz esto:",
+      `1) Pulsa ${enlace} y prueba con los correos que usas: solo llega al que confirmaste (si ya entraste en este equipo, puede aparecer una pista).`,
+      "2) Si eres el odontólogo, abre «Tengo mi código de recuperación».",
+      "3) Si eres asistente, pide al odontólogo una contraseña nueva en Ajustes → Usuarios.",
+      `Si nada sirve, escribe a ${CONTACTO}.`,
+    ].join("\n"),
+  },
+];
+
 /** La guía cambia según esté o no encendida la recuperación por correo. */
 export function kbIngreso(porCorreo: boolean): Entrada[] {
   const enlace = porCorreo ? "«Olvidé mi usuario o contraseña»" : "«Olvidé mi contraseña»";
@@ -25,7 +64,7 @@ export function kbIngreso(porCorreo: boolean): Entrada[] {
     },
     {
       id: "codigo",
-      titulo: porCorreo ? "No llega el correo con el código, o el código no sirve" : "El código de recuperación no llega o no sirve",
+      titulo: porCorreo ? "No llega el correo con el código" : "El código de recuperación no llega o no sirve",
       palabras: ["codigo", "codigos", "sms", "no llega", "no me llega", ...(porCorreo ? ["no recibo", "no me ha llegado", "no ha llegado", "spam", "no deseado"] : [])],
       respuesta: porCorreo
         ? [
@@ -37,6 +76,7 @@ export function kbIngreso(porCorreo: boolean): Entrada[] {
           ].join("\n")
         : `Citadent no envía códigos por correo, SMS ni WhatsApp. El código de recuperación lo genera el odontólogo en Ajustes → Mi cuenta y lo anota.\nSirve una sola vez y solo vale el último generado. Cópialo completo (no usa 0, O, 1, I ni L).\nSi no lo tienes, escribe a ${CONTACTO}.`,
     },
+    ...(porCorreo ? delCorreo(enlace) : []),
     {
       id: "bloqueada",
       titulo: "Cuenta bloqueada",

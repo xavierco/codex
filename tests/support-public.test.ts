@@ -1,14 +1,21 @@
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import PublicSupportChat, { prepararPregunta } from "@/components/PublicSupportChat";
+import SoportePagina from "@/components/SoportePagina";
 import { setupClinic } from "@/lib/accounts";
 import { closeDb, sql } from "@/lib/db";
 import { ipDeVisitante, marcarIpReal } from "@/lib/support/ip";
 import { FUERA_DE_TEMA, LIMITE_VISITANTE } from "@/lib/support/public";
 import { redactPublico } from "@/lib/support/redact";
 import { POST } from "@/app/api/soporte/publico/route";
+
+vi.mock("server-only", () => ({}));
+// Visitante sin cookies: así ve las páginas quien no ha entrado.
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
 
 // Cliente simulado: ninguna prueba llama a la API.
 const crear = vi.hoisted(() => vi.fn());
@@ -269,5 +276,64 @@ describe("migración 013", () => {
       .map((s) => s.split("\n").filter((l) => !l.trim().startsWith("--")).join("\n").trim())
       .filter(Boolean);
     for (let vez = 0; vez < 2; vez++) for (const s of sentencias) await sql(s);
+  });
+});
+
+describe("el soporte está en todas las páginas sin sesión", () => {
+  const PUBLICAS = ["ingresar", "inicio", "recuperar", "privacidad", "condiciones", "eliminar-datos"];
+  const app = path.join(process.cwd(), "src/app");
+
+  it("las páginas públicas cuelgan del layout que lo monta una sola vez", async () => {
+    for (const p of PUBLICAS) {
+      const fuente = await readFile(path.join(app, "(publico)", p, "page.tsx"), "utf8");
+      expect(fuente, p).not.toMatch(/SupportChat|SoportePagina/);
+    }
+    expect((await readdir(path.join(app, "(publico)"))).sort()).toEqual([...PUBLICAS, "error.tsx", "layout.tsx"].sort());
+    const layout = await readFile(path.join(app, "(publico)", "layout.tsx"), "utf8");
+    expect(layout.match(/<SoportePagina \/>/g)).toHaveLength(1);
+    expect(await readFile(path.join(app, "not-found.tsx"), "utf8")).toContain("<SoportePagina />");
+  });
+
+  it("sin sesión pinta la ayuda pública con su guía; con el interruptor apagado, nada", async () => {
+    const elemento = await SoportePagina();
+    expect(elemento?.type).toBe(PublicSupportChat);
+    const html = renderToStaticMarkup(elemento!);
+    expect(html).toContain("Soporte 24/7");
+    expect((elemento!.props as { guia: unknown[] }).guia.length).toBeGreaterThan(4);
+    delete process.env.SUPPORT_PUBLIC_ENABLED;
+    expect(await SoportePagina()).toBeNull();
+  });
+});
+
+describe("códigos y contraseñas en el chat", () => {
+  it("se tapan antes de salir del navegador, también en minúsculas", () => {
+    for (const secreto of ["ABCD-EF23", "abcd-efgh", "Sol2024!", "482913"]) {
+      const r = prepararPregunta(`me llegó ${secreto} y no entra`);
+      expect(r.texto, secreto).not.toContain(secreto);
+      expect(r.tapado).toBe(true);
+    }
+    expect(prepararPregunta("  no me llega el código  ")).toEqual({ texto: "no me llega el código", tapado: false });
+  });
+
+  it("las dudas del código tienen respuesta fija, sin IA y sin decir si el correo existe", async () => {
+    activarIA();
+    process.env.RESET_EMAIL_ENABLED = "true";
+    process.env.RESEND_API_KEY = "clave-ficticia";
+    const casos: [string, string][] = [
+      ["no me llega el código", "Solo llega si antes registraste"],
+      ["el código no sirve", "Usa solo el último código"],
+      ["no recuerdo con qué correo me registré", "no puedo decirte qué correo"],
+      ["¿cómo pido otro código?", "pedir otro código"],
+    ];
+    try {
+      for (const [i, [pregunta, esperado]] of casos.entries()) {
+        const r = await preguntar(pregunta, `10.20.0.${i}`);
+        expect(r.datos.respuesta, pregunta).toContain(esperado);
+      }
+      expect(crear).not.toHaveBeenCalled();
+    } finally {
+      delete process.env.RESET_EMAIL_ENABLED;
+      delete process.env.RESEND_API_KEY;
+    }
   });
 });
