@@ -2,25 +2,24 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import IngresoForm from "@/components/IngresoForm";
 import Brand from "@/components/Brand";
-import PublicSupportChat from "@/components/PublicSupportChat";
 import IrASoporte from "@/components/IrASoporte";
 import VersionNueva from "@/components/VersionNueva";
 import { version } from "@/lib/version";
 import SiteFooter from "@/components/SiteFooter";
 import { hasUsers } from "@/lib/accounts";
 import { correoActivo } from "@/lib/mail";
-import { publicoActivo } from "@/lib/support/public";
-import { pistaDeEquipo, textoPista } from "@/lib/equipo";
-import { currentUser, marcaGuardada } from "@/lib/session";
+import { currentUser } from "@/lib/session";
 import PasskeyLogin from "@/components/PasskeyLogin";
+import { temaActual } from "@/lib/tema-actual";
+import { temaInfo } from "@/lib/temas";
 
 export const dynamic = "force-dynamic";
 
 export default async function LoginPage() {
   if (!(await hasUsers())) redirect("/inicio");
   if (await currentUser()) redirect("/");
-  const equipo = publicoActivo() && correoActivo() ? await pistaDeEquipo(await marcaGuardada()) : null;
-  return (
+  const tema = await temaActual();
+  const formulario = (
     <main className="page narrow-page">
       <Brand />
       <h1>Ingresar</h1>
@@ -29,8 +28,19 @@ export default async function LoginPage() {
       <Link href="/recuperar">{correoActivo() ? "Olvidé mi usuario o contraseña" : "Olvidé mi contraseña"}</Link>
       <VersionNueva v={version()} />
       <IrASoporte />
-      {publicoActivo() && <PublicSupportChat pista={equipo ? textoPista(equipo) : null} />}
       <SiteFooter />
     </main>
+  );
+  // La envoltura está siempre (en White no pinta nada): al pasar a oscuro no se pierde lo escrito.
+  return (
+    <div className={tema === "white" ? "t-neutro" : "t-ingreso"}>
+      {formulario}
+      {tema !== "white" && (
+        <aside className="t-portada">
+          <p className="t-lema">{temaInfo(tema).lema}</p>
+          <p>Agenda, historia clínica, odontograma y caja en un solo lugar.</p>
+        </aside>
+      )}
+    </div>
   );
 }

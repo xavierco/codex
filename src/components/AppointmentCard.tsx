@@ -15,7 +15,7 @@ import type { Visit } from "@/lib/reminders";
 import { RESCHEDULABLE, Status, TRANSITIONS } from "@/lib/statuses";
 import { formatTime } from "@/lib/time";
 
-const VERB: Record<Status, string> = {
+export const VERB: Record<Status, string> = {
   Pendiente: "Quitar confirmación",
   Confirmada: "Confirmó",
   "En camino": "En camino",
@@ -29,6 +29,13 @@ const VERB: Record<Status, string> = {
 /** Lo que va a la vista, en este orden; el resto de cambios de estado va en «Más». */
 const VISIBLES: Status[] = ["Confirmada", "En camino", "No asistió", "En sala", "Cancelada"];
 
+/** La acción que queda a la vista cuando la cita es una fila (temas): el paso siguiente. */
+export function accionPrincipal(status: Status, posibles: Status[]): Status | undefined {
+  if (status === "En sala") return "Atendida";
+  if (status === "Pendiente") return "Confirmada";
+  return posibles.includes("En sala") ? "En sala" : undefined;
+}
+
 type Cita = Pick<Appointment, "id" | "patient_id" | "patient_name" | "starts_at" | "ends_at" | "status" | "reason"> & { phone?: string | null; provisional?: boolean };
 
 type Props = {
@@ -37,9 +44,11 @@ type Props = {
   nota?: string;
   /** Con esto, y si la cita está por venir, se ofrece el recordatorio. */
   recordar?: { visit: Visit; data: MessageData };
+  /** En los temas la cita es una fila: una acción a la vista y todo lo demás en «Más». */
+  fila?: boolean;
 };
 
-export default function AppointmentCard({ appointment: a, role, started, medico, cruce, nota, recordar }: Props) {
+export default function AppointmentCard({ appointment: a, role, started, medico, cruce, nota, recordar, fila }: Props) {
   const porLlegar = a.status === "Pendiente" || a.status === "Confirmada" || a.status === "En camino";
   const enSala = a.status === "En sala";
   const posibles = TRANSITIONS[a.status].filter((next) => next !== "No asistió" || started);
@@ -51,6 +60,10 @@ export default function AppointmentCard({ appointment: a, role, started, medico,
     return !(next === "En camino" && started && porLlegar);
   });
   if (enSala) aLaVista.push("Atendida");
+  if (fila) {
+    const principal = accionPrincipal(a.status, posibles);
+    aLaVista.splice(0, aLaVista.length, ...(principal && posibles.includes(principal) ? [principal] : []));
+  }
   const enMas = posibles.filter((next) => !aLaVista.includes(next));
   const verb = (next: Status) => {
     if (next === "Confirmada" && a.status === "En sala") return "Deshacer llegada";
@@ -74,12 +87,16 @@ export default function AppointmentCard({ appointment: a, role, started, medico,
   const recordatorio = aviso && !falta ? <Reminder visit={aviso.visit} kind={kind} data={aviso.data} label="Enviar recordatorio" /> : null;
   const enviado = !!aviso?.visit.sent[kind];
   const pedirPermiso = aviso && falta && aviso.visit.whatsapp_opt_in === null;
-  const hayMas = enMas.length > 0 || !!a.phone || !!falta;
+  const reprogramar = RESCHEDULABLE.includes(a.status) && <Link className="button" href={`/citas/${a.id}`}>Reprogramar cita</Link>;
+  const hayMas = enMas.length > 0 || !!a.phone || !!falta || !!(fila && (reprogramar || recordatorio));
+  const quien = medico && `${a.status === "Atendida" ? "Atendido por" : "Médico:"} ${medico.nombre}`;
 
   return (
-    <article className={`card cita status-${a.status.replace(/\s/g, "-").toLowerCase()}`}>
+    <article className={`card cita status-${a.status.replace(/\s/g, "-").toLowerCase()}${fila ? " fila" : ""}`}>
       <div className="split">
-        <p className="time"><Icon name="clock" size={16} /> {formatTime(new Date(a.starts_at))} – {formatTime(new Date(a.ends_at))}</p>
+        {fila
+          ? <p className="time"><b>{formatTime(new Date(a.starts_at))}</b><span>a {formatTime(new Date(a.ends_at))}</span></p>
+          : <p className="time"><Icon name="clock" size={16} /> {formatTime(new Date(a.starts_at))} – {formatTime(new Date(a.ends_at))}</p>}
         <div className="cab">
           <span className="badge">{a.status}</span>
           {hayMas && (
@@ -89,6 +106,8 @@ export default function AppointmentCard({ appointment: a, role, started, medico,
                 {falta && <p className="muted small">Sin recordatorio: {falta.toLowerCase()}.</p>}
                 {pedirPermiso && <Reminder visit={aviso.visit} kind={kind} data={aviso.data} label="Enviar recordatorio" />}
                 {enMas.map(boton)}
+                {fila && !enviado && recordatorio}
+                {fila && reprogramar}
                 {a.phone && <CopiarNumero phone={a.phone} />}
               </div>
             </details>
@@ -96,11 +115,12 @@ export default function AppointmentCard({ appointment: a, role, started, medico,
         </div>
       </div>
       <div className="person">
-        <Avatar name={a.patient_name} />
+        {fila ? <i className="trata"><Icon name="tooth" size={20} /></i> : <Avatar name={a.patient_name} />}
         <div className="grow">
           <p><Link href={`/pacientes/${a.patient_id}`}><strong>{a.patient_name}</strong></Link></p>
           <p className="muted small">
             {a.reason || "Sin motivo"}{a.provisional ? " · ficha provisional" : ""}{nota ? ` · ${nota}` : ""}
+            {fila && medico ? <> · <span className="punto" data-medico={medico.color} />{medico.nombre}</> : null}
             {a.phone && <span className="solo-raton"> · {formatPhone(a.phone)}</span>}
           </p>
         </div>
@@ -108,8 +128,8 @@ export default function AppointmentCard({ appointment: a, role, started, medico,
           <Llamar phone={a.phone} className="icon-button solo-tactil" label={`Llamar ${formatPhone(a.phone)}`} copiar={false}><Icon name="phone" /></Llamar>
         )}
       </div>
-      {medico && (
-        <p className="small"><span className="punto" data-medico={medico.color} />{a.status === "Atendida" ? "Atendido por" : "Médico:"} {medico.nombre}</p>
+      {!fila && medico && (
+        <p className="small"><span className="punto" data-medico={medico.color} />{quien}</p>
       )}
       {cruce && <p className="notice warn small">Este paciente tiene otra cita que se cruza, a las {formatTime(new Date(cruce.starts_at))}.</p>}
       {enviado && recordatorio && <p className="small muted">{recordatorio}</p>}
@@ -117,9 +137,9 @@ export default function AppointmentCard({ appointment: a, role, started, medico,
         {esClinico({ role }) && (enSala || a.status === "Atendida") && (
           <Link className="button primary" href={`/pacientes/${a.patient_id}/evolucion?cita=${a.id}`}>Escribir evolución</Link>
         )}
-        {!enviado && recordatorio}
+        {!fila && !enviado && recordatorio}
         {aLaVista.map(boton)}
-        {RESCHEDULABLE.includes(a.status) && <Link className="button" href={`/citas/${a.id}`}>Reprogramar cita</Link>}
+        {!fila && reprogramar}
       </div>
     </article>
   );

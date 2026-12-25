@@ -10,7 +10,7 @@ import { iaActiva, preguntarIngreso } from "./ai";
 import { buscarRespuesta } from "./kb";
 import { kbIngreso } from "./kb-ingreso";
 import { COMERCIAL } from "./kb-comercial";
-import { afirmaHecho, ofreceImagen, preguntaNoLlega, preguntaPrecio, preguntaRegistrado, preguntaRespaldo, preguntaSiEsPersona } from "./preguntas";
+import { afirmaHecho, ofreceImagen, preguntaCodigoNoSirve, preguntaCualCorreo, preguntaNoLlega, preguntaOtroCodigo, preguntaPrecio, preguntaRegistrado, preguntaRespaldo, preguntaSiEsPersona } from "./preguntas";
 import { redact } from "./redact";
 import { COPIAS, PRECIOS, SIN_IMAGENES, SIN_REGISTRO, SOY_IA_PUBLICO } from "./textos";
 
@@ -82,9 +82,14 @@ export async function consultar(texto: string, cookie: string | null, ip: string
   const id = visitante(clave, cookie);
   const nueva = `${id}.${firmar(clave, `cookie:${id}`)}`;
   const porCorreo = correoActivo();
-  // Lo que tiene respuesta fija no gasta IA. «No me llega» es un procedimiento: la IA llegó a mezclar sus pasos.
+  // Lo que tiene respuesta fija no gasta IA. Lo del código es un procedimiento: la IA llegó a mezclar sus pasos.
   const directa = ofreceImagen(pregunta) ? SIN_IMAGENES : preguntaSiEsPersona(pregunta) ? SOY_IA_PUBLICO : preguntaPrecio(pregunta) ? PRECIOS : preguntaRespaldo(pregunta) ? COPIAS : null;
-  const fija = porCorreo && (preguntaNoLlega(pregunta) || preguntaRegistrado(pregunta));
+  const fija = !porCorreo ? null
+    : preguntaCualCorreo(pregunta) ? "que-correo"
+    : preguntaCodigoNoSirve(pregunta) ? "codigo-no-sirve"
+    : preguntaNoLlega(pregunta) || preguntaRegistrado(pregunta) ? "codigo"
+    : preguntaOtroCodigo(pregunta) ? "otro-codigo"
+    : null;
   const cupo = await reservar(id, firmar(clave, `ip:${ip}`), iaActiva() && !directa && !fija);
   if (!cupo) return { respuesta: LIMITE_VISITANTE, agotado: true, restantes: 0, cookie: nueva };
 
@@ -97,7 +102,7 @@ export async function consultar(texto: string, cookie: string | null, ip: string
     // Aquí no se registra nada: si el texto lo da por hecho, se sustituye.
     respuesta = !ia.enTema ? FUERA_DE_TEMA : CIFRAS.test(ia.respuesta) ? PRECIOS : afirmaHecho(ia.respuesta) ? SIN_REGISTRO : taparSalida(ia.respuesta);
   } else if (fija) {
-    const pasos = guia.find((e) => e.id === "codigo")!.respuesta;
+    const pasos = guia.find((e) => e.id === fija)!.respuesta;
     respuesta = preguntaRegistrado(pregunta) ? `${NO_PUEDO_DECIR}\n${pasos}` : pasos;
   } else {
     const local = buscarRespuesta(pregunta, guia);

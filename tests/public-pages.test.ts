@@ -3,9 +3,9 @@ import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import PrivacidadPage, { metadata as privacidadMeta } from "@/app/privacidad/page";
-import CondicionesPage, { metadata as condicionesMeta } from "@/app/condiciones/page";
-import EliminarDatosPage, { metadata as eliminarMeta } from "@/app/eliminar-datos/page";
+import PrivacidadPage, { metadata as privacidadMeta } from "@/app/(publico)/privacidad/page";
+import CondicionesPage, { metadata as condicionesMeta } from "@/app/(publico)/condiciones/page";
+import EliminarDatosPage, { metadata as eliminarMeta } from "@/app/(publico)/eliminar-datos/page";
 
 const pages = [
   { name: "privacidad", render: () => renderToStaticMarkup(createElement(PrivacidadPage)), meta: privacidadMeta },
@@ -14,7 +14,7 @@ const pages = [
 ];
 
 const CONTACT = "contacto.citadent@gmail.com";
-const sourcePath = (name: string) => fileURLToPath(new URL(`../src/app/${name}/page.tsx`, import.meta.url));
+const sourcePath = (name: string) => fileURLToPath(new URL(`../src/app/(publico)/${name}/page.tsx`, import.meta.url));
 
 describe("páginas públicas", () => {
   for (const page of pages) {

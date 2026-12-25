@@ -6,10 +6,13 @@ import Nav from "@/components/Nav";
 import SiteFooter from "@/components/SiteFooter";
 import SupportChat from "@/components/SupportChat";
 import VersionNueva from "@/components/VersionNueva";
+import { fuenteNombre } from "../fuentes/nombre";
 import { version } from "@/lib/version";
 import { hasLogo } from "@/lib/logo";
 import { shortName } from "@/lib/messages";
 import { requireUser } from "@/lib/session";
+import { temaActual } from "@/lib/tema-actual";
+import BotonModo from "@/components/BotonModo";
 import { puede, ROL_NOMBRE } from "@/lib/permisos";
 import { logoutAction } from "../actions";
 
@@ -19,6 +22,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const user = await requireUser();
   const roleLabel = ROL_NOMBRE[user.role];
   const logo = await hasLogo(user.clinicId);
+  const tema = await temaActual();
+  const conTema = tema !== "white";
+  // Un nombre largo, o con una palabra muy larga, baja de tamaño para no partirse.
+  const nombreLargo = user.clinicName.length > 28 || user.clinicName.split(/\s+/).some((palabra) => palabra.length > 14);
   return (
     <div className={logo.has ? "shell con-logo" : "shell"}>
       <aside className="side">
@@ -27,11 +34,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             <>
               <span className="brand-logo"><img src={`/api/clinica/logo?v=${logo.version}`} alt={`Logo de ${user.clinicName}`} width={38} height={38} /></span>
               {logo.showName ? (
-                <strong className="brand-clinic principal">{user.clinicName}</strong>
+                <strong className={`brand-clinic principal ${nombreLargo ? "largo " : ""}${fuenteNombre.className}`}>{user.clinicName}</strong>
               ) : (
                 <span className="visually-hidden">{user.clinicName}</span>
               )}
-              <span className="powered-by"><Icon name="tooth" size={12} /> Powered by Citadent</span>
             </>
           ) : (
             <>
@@ -53,14 +59,17 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
                 <strong className="nombre-completo">{user.fullName}</strong>
                 <span className={logo.has && !logo.showName ? "clinica visually-hidden" : "clinica"}>{user.clinicName}</span>
                 <span className="rol">{roleLabel}</span>
+                {logo.has && <span className="powered-by">Powered by Citadent</span>}
               </div>
             </div>
+            <BotonModo oscuro={tema === "black"} />
             <form action={logoutAction}>
               <button className="icon-button" aria-label="Salir" title="Salir"><Icon name="logout" /></button>
             </form>
           </header>
         </div>
-        <Nav ocultos={(["/caja", "/reportes", "/papeleo", "/usuarios"] as const).filter((ruta) => !puede(user, ruta))} />
+        <Nav muelita={conTema ? tema : undefined} ocultos={(["/caja", "/reportes", "/papeleo", "/usuarios"] as const).filter((ruta) => !puede(user, ruta))} />
+        {conTema && <p className="t-powered">Powered by Citadent</p>}
         </div>
       </aside>
       <main className="page">{children}<SiteFooter /></main>

@@ -65,6 +65,17 @@ svg { flex: none; }
 .voided { opacity: .6; }
 .empty { color: var(--muted); background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 28px; text-align: center; }
 
+/* Claro / oscuro (de este equipo). En el teléfono va en la cabecera junto a «Salir»; en computadora, en la esquina de arriba. */
+.modo { margin-left: auto; }
+.modo.publica { position: absolute; top: 6px; right: 6px; z-index: 30; }
+.t-neutro { display: contents; }
+.shell:has(> .support-panel) { --chat-dx: calc(var(--chat) + 12px); }
+@media (min-width: 1024px) {
+  .shell .modo { position: fixed; top: 3px; right: calc(var(--chat-dx, 0px) + 4px); z-index: 30; margin: 0; }
+  html .shell .side .topbar .modo .icon-button { width: 26px; height: 26px; }
+}
+@media print { .modo { display: none !important; } }
+
 /* Cabecera y menú */
 .topbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; max-width: var(--w); margin: 0 auto; padding: 14px 16px 2px; }
 .topbar .who { display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -560,10 +571,20 @@ input[aria-invalid="true"] { border-color: var(--danger); }
 .pista { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: left; }
 
 /* Ayuda sin sesión (ingreso): en el flujo de la página, para no tapar el formulario. */
-.support-publico { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.support-publico .support-fab, .support-publico .support-panel { position: static; }
-.support-publico .support-panel { width: 100%; max-height: none; text-align: left; }
-.support-publico .support-form { background: none; box-shadow: none; border-radius: 0; padding: 10px 0 0; }
+/* Ayuda sin sesión: flota como la de dentro, sin menú debajo. */
+.support-publico .support-fab { bottom: calc(16px + env(safe-area-inset-bottom)); }
+.support-publico .support-panel { bottom: calc(76px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 100px - env(safe-area-inset-bottom)); }
+/* Con sitio, la página se corre y el panel no tapa el formulario. */
+@media (min-width: 800px) { body:has(.support-publico .support-panel) { padding-right: 404px; } }
+@media (max-width: 799px) {
+  .support-publico .support-panel { max-height: 65dvh; }
+  /* Con el panel abierto la página aún se desplaza: cualquier campo puede subir por encima de él. */
+  body:has(.support-publico .support-panel) { padding-bottom: calc(65dvh + 90px); }
+  body:has(.support-publico .support-panel) .page.narrow-page { justify-content: flex-start; min-height: 0; } /* el formulario arranca arriba */
+  /* Escribiendo en el formulario se quita; vuelve con retraso para no meterse bajo el dedo que va a «Entrar». */
+  .support-publico .support-fab { transition: visibility 0s .4s; }
+  body:has(.page input:not([type=checkbox]):focus, .page textarea:focus) .support-publico .support-fab { visibility: hidden; transition-delay: 0s; }
+}
 .support-badge { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--danger); color: #fff; font-size: .78rem; font-weight: 700; }
 .support-nuevo { position: fixed; right: 16px; bottom: calc(150px + env(safe-area-inset-bottom)); z-index: 40; min-height: 40px; padding: 8px 14px; border: 2px solid var(--ok); border-radius: 14px; background: var(--card); color: var(--ink); font-weight: 600; box-shadow: var(--shadow); cursor: pointer; }
 @media (min-width: 1024px) { .support-nuevo { right: 24px; bottom: 84px; } }
@@ -575,42 +596,51 @@ input[aria-invalid="true"] { border-color: var(--danger); }
 /* Al final de la página el botón flotante no tapa los enlaces del pie. */
 @media screen and (max-width: 1023px) { .shell .site-footer { padding-bottom: 72px; } }
 @media screen and (min-width: 700px) and (max-width: 1023px) { .shell .site-footer { padding-bottom: 128px; } }
+/* En el teléfono y la tableta: botón redondo (el nombre sigue ahí para quien lo oye) que se recoge como pestaña en el borde. */
+@media screen and (max-width: 1023px) {
+  .support-fab, .support-fab.compacto { width: 52px; height: 52px; padding: 0; gap: 0; justify-content: center; font-size: 0; right: 12px; bottom: calc(80px + env(safe-area-inset-bottom)); transition: translate .2s, filter .15s; }
+  .support-fab svg { width: 24px; height: 24px; flex: none; }
+  .support-fab .support-badge { position: absolute; top: -4px; right: -4px; font-size: .78rem; }
+  .support-publico .support-fab { bottom: calc(16px + env(safe-area-inset-bottom)); }
+  /* Recogido asoman 28 px: no llega a los botones de las tarjetas. Lo que queda fuera de la pantalla no recibe toques. */
+  .support-fab.recogido { translate: 36px 0; justify-content: flex-start; padding-left: 5px; border-radius: 16px 0 0 16px; }
+  .support-fab.recogido svg { width: 20px; height: 20px; }
+  /* Entero otra vez con el foco del teclado o si la pantalla muestra un error. */
+  .support-fab.recogido:focus-visible, body:has(.notice.error[role="alert"]) .support-fab.recogido { translate: none; justify-content: center; padding-left: 0; border-radius: 999px; }
+}
 @media print { .support-fab, .support-panel { display: none !important; } }
 @media (prefers-reduced-motion: reduce) {
   .support-fab, .support-fab:active, .support-panel { transition: none; animation: none; transform: none; }
 }
 
 /* LOGO DEL CONSULTORIO (menú lateral) y PIE DE PÁGINA */
-.brand-logo { box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; flex: none; border: 1px solid var(--line); border-radius: 12px; background: #fff; overflow: hidden; }
+.brand-logo { box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; flex: none; }
 .brand-logo img { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; display: block; }
-.powered-by { display: inline-flex; align-items: center; gap: 4px; font-size: .68rem; color: var(--muted); }
-.powered-by svg { color: var(--brand); flex: none; }
 /* Solo para lectores de pantalla: el texto existe, pero no ocupa hueco en el menú. */
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-.logo-movil { box-sizing: border-box; width: 96px; height: 44px; flex: none; padding: 4px 6px; background: #fff; border: 1px solid var(--line); border-radius: 12px; object-fit: contain; }
+/* Sin recuadro. «multiply» funde con la cabecera el fondo blanco de un JPG. */
+.logo-movil { box-sizing: border-box; width: auto; max-width: 96px; height: 44px; flex: none; object-fit: contain; mix-blend-mode: multiply; }
+/* En el teléfono el logo va grande; si es apaisado y no deja sitio, el texto baja a una línea propia. */
+@media screen and (max-width: 1023px) {
+  .shell.con-logo .topbar .who { flex: 0 1 auto; flex-wrap: wrap; gap: 4px 10px; }
+  .shell.con-logo .topbar .who .logo-movil { width: auto; height: 56px; max-width: min(170px, 100%); object-position: left center; }
+  .shell.con-logo .topbar .who div { flex: 1 1 116px; }
+}
 @media (max-width: 1023px) {
   .topbar .who .logo-movil + .avatar { display: none; }
   .topbar .who div { overflow-wrap: anywhere; } /* un nombre largo no empuja «Salir» */
+  .topbar .who .powered-by { display: none; }
 }
 @media (min-width: 1024px) { .logo-movil { display: none; } }
 .logo-preview { width: 64px; height: 64px; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
-/* Vista previa del logo al subirlo: mismo tamaño que la caja del menú (240 × 88). */
+/* Vista previa del logo al subirlo: mismo tamaño y aspecto que en el menú (240 de ancho, hasta 72 de alto). */
 .logo-field { gap: 10px; }
 .logo-guide { margin: 0; font-size: .9rem; }
 .logo-preview-wrap { gap: 6px; }
 .logo-preview-title { margin: 0; font-weight: 700; font-size: .92rem; }
-.logo-preview-box { box-sizing: border-box; width: 240px; max-width: 100%; height: 88px; padding: 8px; border: 1px solid var(--line); border-radius: 16px; background: #fff; overflow: hidden; }
-.logo-preview-box img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.logo-preview-box { box-sizing: border-box; display: flex; justify-content: center; width: 240px; max-width: 100%; padding: 0 8px; }
+.logo-preview-box img { max-width: 100%; max-height: 72px; object-fit: contain; display: block; }
 .logo-data { margin: 0; font-size: .85rem; }
-@media (min-width: 1024px) {
-  .side .side-brand.con-logo { flex-wrap: wrap; }
-  .side .side-brand.con-logo .brand-clinic.principal { font-size: 1rem; line-height: 1.2; color: var(--ink); }
-  .side .side-brand.con-logo .powered-by { flex-basis: 100%; padding-left: 50px; }
-  html[data-theme="crema"] .side .side-brand.con-logo { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; }
-  html[data-theme="crema"] .side .side-brand.con-logo .brand-logo { grid-row: 1 / span 2; width: 38px; height: 38px; }
-  html[data-theme="crema"] .side .side-brand.con-logo .brand-clinic.principal { grid-column: 2; grid-row: 1; align-self: end; font-size: 1.02rem; font-weight: 800; letter-spacing: -.02em; color: #14213d; }
-  html[data-theme="crema"] .side .side-brand.con-logo .powered-by { grid-column: 2; grid-row: 2; align-self: start; padding: 0; color: #7b8798; }
-}
 .site-footer { margin-top: 32px; padding: 16px 8px 12px; text-align: center; font-size: .75rem; color: var(--muted); display: grid; gap: 6px; }
 .site-footer p { margin: 0; }
 .site-footer nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; }
@@ -618,18 +648,21 @@ input[aria-invalid="true"] { border-color: var(--danger); }
 .site-footer a:hover { text-decoration: underline; }
 .site-footer a:focus-visible { text-decoration: underline; outline: 3px solid rgba(61, 124, 244, .45); outline-offset: 2px; border-radius: 4px; }
 
-/* Con logo del cliente: menú más ancho y logo grande (se ve su marca). */
+/* Con logo del cliente: menú más ancho, logo grande sin recuadro y nombre centrado; la firma va al pie, bajo el rol. */
 @media (min-width: 1024px) {
-  .shell.con-logo { grid-template-columns: 272px minmax(0, 1fr); }
-  html[data-theme="crema"] .shell.con-logo { grid-template-columns: 272px minmax(0, 1fr); }
-  .side .side-brand.con-logo { flex-direction: column; align-items: stretch; gap: 6px; padding: 18px 16px 12px; }
-  .side .side-brand.con-logo .brand-logo,
-  html[data-theme="crema"] .side .side-brand.con-logo .brand-logo { width: 100%; height: 88px; padding: 8px; border-radius: 16px; }
-  .side .side-brand.con-logo .powered-by,
-  html[data-theme="crema"] .side .side-brand.con-logo .powered-by { flex-basis: auto; padding: 0; }
-  html[data-theme="crema"] .side .side-brand.con-logo { display: flex; }
-  html[data-theme="crema"] .side .side-brand.con-logo .brand-clinic.principal { grid-column: auto; grid-row: auto; font-size: 1.3rem; line-height: 1.2; text-align: left; }
-  .side .side-brand.con-logo .brand-clinic.principal { font-size: 1.3rem; line-height: 1.2; }
+  .shell.con-logo, html[data-theme="crema"] .shell.con-logo { grid-template-columns: 272px minmax(0, 1fr); }
+  .side .side-brand.con-logo, html[data-theme="crema"] .side .side-brand.con-logo { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 18px 16px 12px; text-align: center; }
+  .side .side-brand.con-logo .brand-logo { width: 100%; height: auto; padding: 0 8px; }
+  .side .side-brand.con-logo .brand-logo img { max-height: 72px; }
+  .side .side-brand.con-logo .brand-clinic.principal, html[data-theme="crema"] .side .side-brand.con-logo .brand-clinic.principal { align-self: center; max-width: 100%; overflow-wrap: break-word; text-wrap: balance; font-size: 1.5rem; font-weight: 700; line-height: 1.2; color: #14213d; }
+  .side .side-brand.con-logo .brand-clinic.principal.largo, html[data-theme="crema"] .side .side-brand.con-logo .brand-clinic.principal.largo { font-size: 1.2rem; }
+  .side .topbar .who .powered-by, html[data-theme="crema"] .side .topbar .who .powered-by { display: block; margin-top: 2px; font-size: .64rem; color: #7b8798; white-space: nowrap; }
+  /* Si no cabe, se desplaza solo la lista de opciones: el perfil y la firma quedan a la vista. */
+  .shell.con-logo .side .nav { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin-left: -12px; margin-right: -12px; padding-left: 12px; padding-right: 12px; }
+}
+@media (min-width: 1024px) and (max-height: 720px) {
+  .side .side-brand.con-logo .brand-logo img { max-height: 60px; }
+  .shell.con-logo .side .nav a { padding-top: 5px; padding-bottom: 5px; }
 }
 .llamar-nota:not(:empty) { flex-basis: 100%; }
 .llamar-nota:empty { position: absolute; }

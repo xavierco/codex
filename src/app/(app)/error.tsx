@@ -17,7 +17,7 @@ export default function ErrorDePantalla({ error }: { error: Error & { digest?: s
   return (
     <section className="card">
       <h2>{vieja ? "Hay una versión nueva de Citadent" : "Algo falló en esta pantalla"}</h2>
-      <p className="notice error">
+      <p className="notice error" role="alert">
         {vieja ? "Lo último no se envió porque esta pantalla es de antes de actualizar. Pulsa «Actualizar»." : `Código de error: ${codigo}. Pulsa «Reintentar»; si sigue igual, escribe en «Soporte 24/7».`}
       </p>
       {/* Se vuelve a pedir la página al servidor: repintar la de antes dejaría los datos viejos. */}

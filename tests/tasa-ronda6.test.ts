@@ -54,7 +54,7 @@ describe("tasa del día", () => {
   });
 
   it("sin ninguna posterior cercana no ofrece nada", async () => {
-    expect(await tasaDelDia(dentista, "2026-11-02")).toEqual({ valor: "", siguiente: "", aviso: "No hay tasa guardada para el 02/11. Escríbala o tráigala en Caja." });
+    expect(await tasaDelDia(dentista, "2026-11-02")).toEqual({ valor: "", siguiente: "", aviso: "No hay tasa guardada para el 02/11. Escríbala o actualícela en Caja." });
   });
 
   it("sin tasa no se cobra; al elegir la del 28 queda en la bitácora su fecha valor", async () => {

@@ -46,7 +46,7 @@ export async function tasaDelDia(user: User, day: string, query: Query = sql): P
   const n = await siguienteTasa(user, day, query);
   const corto = (d: string) => formatDate(d).slice(0, 5);
   const publicada = n && `${n.source === "bcv" ? "El BCV ya publicó la" : "Hay una escrita a mano"} del ${corto(n.rate_date)}: ${formatRate(n.rate)}.`;
-  return { valor: "", siguiente: n ? formatRate(n.rate) : "", aviso: `No hay tasa guardada para el ${corto(day)}. ${publicada || "Escríbala o tráigala en Caja."}` };
+  return { valor: "", siguiente: n ? formatRate(n.rate) : "", aviso: `No hay tasa guardada para el ${corto(day)}. ${publicada || "Escríbala o actualícela en Caja."}` };
 }
 
 /** Fecha valor de la tasa con la que se guardó algo, para la bitácora. */
@@ -176,19 +176,36 @@ async function updateRate() {
 
 const scheduler = globalThis as unknown as { __odontoRateTimer?: boolean };
 
-/** Consulta el BCV al arrancar y cada 3 horas. Un fallo solo queda en el registro. */
+const CADA_CONSULTA = 30 * 60_000;
+// El histórico baja archivos .xls: como mucho cada 3 horas (con un minuto de holgura para que caiga en la sexta vuelta).
+const CADA_HISTORICO = 3 * 3_600_000 - 60_000;
+
+/** Consulta la portada del BCV al arrancar y cada 30 minutos. Un fallo solo queda en el registro. */
 export function startRateScheduler() {
   if (scheduler.__odontoRateTimer) return;
   scheduler.__odontoRateTimer = true;
-  const tick = () =>
-    void updateRate()
-      .catch((error) => console.error("No se pudo actualizar la tasa del BCV:", error))
-      .then(async () => {
-        if (await faltaHoy()) console.log(`Histórico del BCV: ${await rellenarHistoria()} tasa(s) añadida(s).`);
-      })
-      .catch((error) => console.error("No se pudo completar el histórico del BCV:", error instanceof Error ? error.message : ""));
-  setTimeout(tick, 5_000).unref();
-  setInterval(tick, 3 * 3_600_000).unref();
+  let ocupado = false;
+  let historico = -Infinity;
+  const tick = async () => {
+    if (ocupado) return; // la vuelta anterior no ha terminado
+    ocupado = true;
+    try {
+      await updateRate().catch((error) => console.error("No se pudo actualizar la tasa del BCV:", error));
+      if (Date.now() - historico >= CADA_HISTORICO && (await faltaHoy())) {
+        historico = Date.now();
+        console.log(`Histórico del BCV: ${await rellenarHistoria()} tasa(s) añadida(s).`);
+      }
+    } catch (error) {
+      console.error("No se pudo completar el histórico del BCV:", error instanceof Error ? error.message : "");
+    } finally {
+      ocupado = false;
+    }
+  };
+  // El intervalo cuenta desde la primera vuelta, no desde el arranque.
+  setTimeout(() => {
+    void tick();
+    setInterval(() => void tick(), CADA_CONSULTA).unref();
+  }, 5_000).unref();
 }
 
 /** Lee la tasa de la portada del BCV cuando alguien pulsa el botón. */

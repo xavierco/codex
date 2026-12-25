@@ -17,6 +17,24 @@ export function preguntaRegistrado(texto: string): boolean {
   return !DE_PACIENTES.test(q) && /\b(correo|mail|email)\b.*\b(registrado|asociado|inscrito|confirmado)\b|\b(registrado|registrada)\b.*\b(correo|mail|email)\b/.test(q);
 }
 
+/** «No recuerdo con qué correo me registré». */
+export function preguntaCualCorreo(texto: string): boolean {
+  const q = normalizar(texto);
+  return !DE_PACIENTES.test(q) && /\b(no (me )?(recuerdo|acuerdo( de)?|se)|olvide|se me olvido)( (con|de))?( (que|cual|el|mi))* (correo|mail|email)\b|\b(que|cual) (era )?(mi |el )?(correo|mail|email) (me )?(registre|inscribi|use|puse|confirme|tengo)\b/.test(q);
+}
+
+/** «El código no sirve». */
+export function preguntaCodigoNoSirve(texto: string): boolean {
+  const q = normalizar(texto);
+  return !DE_PACIENTES.test(q) && /\bcodigo\b/.test(q) && /\b(no (me )?(sirve|sirvio|funciona|funciono|acepta|acepto)|no es valido|invalido|vencio|vencido|expiro|incorrecto)\b/.test(q);
+}
+
+/** «¿Cómo pido otro código?». */
+export function preguntaOtroCodigo(texto: string): boolean {
+  const q = normalizar(texto);
+  return !DE_PACIENTES.test(q) && /\b(otro|nuevo) codigo\b|\breenvi\w* (el )?(codigo|correo)\b|\b(enviar|mandar|pedir)\w* (el )?(codigo|correo) (de nuevo|otra vez)\b/.test(q);
+}
+
 /** Con sesión: preguntas sobre el correo de recuperación de la cuenta. */
 export function preguntaMiCorreo(texto: string): boolean {
   const q = normalizar(texto);

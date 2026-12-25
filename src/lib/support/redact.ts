@@ -29,7 +29,7 @@ const SECRETOS: [RegExp, string][] = [
   // «mi clave es …», «usuario: …»: se tapa lo que sigue hasta el final de la línea o un «y no…», «pero me…».
   [/\b(contraseña|contrasena|clave|password|pass|pin|c[oó]digo|usuario|user)(\s+(?:actual|nueva|vieja|de recuperaci[oó]n))?(\s+(?:es|era|ser[ií]a)(?![\p{L}])(?:\s*:)?|\s*[:=])[ \t]*(?!\[dato|(?:in)?correct[oa]\b|inv[aá]lid[oa]\b)\S.*?(?=$|[,;.]?\s+(?:y|pero)\s+(?:no|me|ahora)\b)/gimu, "$1$2$3 " + MARCA],
   // Código recibido por correo (XXXX-XXXX).
-  [/\b[A-Z2-9]{4}-[A-Z2-9]{4}\b/g, MARCA],
+  [/\b[A-Z2-9]{4}-[A-Z2-9]{4}\b/gi, MARCA],
   // Código de recuperación en grupos (aunque vaya incompleto).
   [/\b[a-z0-9]{5}(?:-[a-z0-9]{5})+\b/gi, MARCA],
   // Palabras que mezclan letras y números, o letras y símbolos: parecen contraseñas o códigos.

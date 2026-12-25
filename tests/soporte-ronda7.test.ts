@@ -66,7 +66,7 @@ const BCV = ["no me esta cargando el valor de BCV actualida no sale", "no se cua
 describe("la conversación de la tasa", () => {
   it("a la segunda vez que cuenta la misma falla se registra, con alternativa primero y sin inventar", async () => {
     await tasas([-1, "948.9664"], [4, "949.2226"]);
-    conIA("Vamos a revisarlo.", ["En «Caja», pulsa «Traer del BCV»."]);
+    conIA("Vamos a revisarlo.", ["En «Caja», pulsa «Actualizar ahora»."]);
     await decir(BCV[0]);
     expect(await decir(BCV[1])).toBe(`La tasa BCV de hoy es 948,9664 (fecha valor ${corta(addDays(HOY, -1))}). La siguiente publicada es 949,2226 (fecha valor ${corta(addDays(HOY, 4))}).`);
     const r = await decir(BCV[2]);
@@ -79,7 +79,7 @@ describe("la conversación de la tasa", () => {
     expect(t.summary).toContain("Mensaje de error: No lo dijo");
     expect(t.summary).toContain("Ya probó: No lo dijo");
     expect(t.summary).toContain("+ Alternativa dada: Mientras lo revisamos");
-    expect(t.summary).not.toContain("Traer del BCV"); // él nunca lo dijo
+    expect(t.summary).not.toContain("Actualizar ahora"); // él nunca lo dijo
     for (const linea of BCV.slice(3)) await decir(linea);
     expect(await tickets()).toHaveLength(1);
   });
@@ -143,7 +143,7 @@ describe("no repetir pasos", () => {
   it("nota el mismo paso con otras palabras y no confunde uno distinto", () => {
     expect(repitePaso("Actualiza la página.", ["Recarga la página."])).toBe(true);
     expect(repitePaso("Refresca la página otra vez.", ["Recarga la página."])).toBe(true);
-    expect(repitePaso("Toca «Traer del BCV» en «Caja».", ["En «Caja», pulsa «Traer del BCV»."])).toBe(true);
+    expect(repitePaso("Toca «Actualizar ahora» en «Caja».", ["En «Caja», pulsa «Actualizar ahora»."])).toBe(true);
     expect(repitePaso("Cierra sesión y vuelve a entrar.", ["Recarga la página."])).toBe(false);
     expect(repitePaso("En «Caja», toca el cobro.", ["En «Caja», pulsa «Nuevo cobro» y busca al paciente."])).toBe(false);
     expect(mismaFalla("no carga la agenda", "no me guarda el cobro")).toBe(false);
