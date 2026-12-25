@@ -3,11 +3,11 @@ import { fetchRateAction, saveRateAction } from "@/app/money-actions";
 import ActionForm from "@/components/ActionForm";
 import { balanceOf, type Charge, chargesWhere, paymentsWhere } from "@/lib/billing";
 import { formatBs, formatRate, formatUsd, methodOf } from "@/lib/money";
-import { rateFor, tasaDelDia } from "@/lib/rates";
+import { rateFor, siguienteTasa, tasaDelDia } from "@/lib/rates";
 import { getPatient } from "@/lib/patients";
 import { puede } from "@/lib/permisos";
 import { requirePermiso } from "@/lib/guardas";
-import { dateKey, formatDate } from "@/lib/time";
+import { dateKey, formatDate, formatDay } from "@/lib/time";
 
 export default async function CashPage({ searchParams }: { searchParams: Promise<{ paciente?: string }> }) {
   const user = await requirePermiso("/caja");
@@ -18,6 +18,7 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
   const today = dateKey();
   const rate = await rateFor(user, today);
   const sinTasa = rate ? "" : (await tasaDelDia(user, today)).aviso;
+  const proxima = await siguienteTasa(user, today);
   const payments = totales ? (await paymentsWhere(user, "y.on_date = $2", [today])).filter((p) => !p.voided) : [];
   const recent = totales ? await chargesWhere(user, "c.on_date >= $2::date - 31", [today]) : [];
   const delPaciente = patient ? await chargesWhere(user, "c.patient_id = $2", [patient.id]) : [];
@@ -60,7 +61,11 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
         {rate
           ? <p><strong className="big">{formatRate(rate.rate)}</strong> <span className="muted">Bs. por USD · fecha valor {formatDate(rate.rate_date)} · {rate.source === "bcv" ? "BCV" : "a mano"}</span></p>
           : <p className="notice warn">{sinTasa}</p>}
-        <ActionForm action={fetchRateAction} submit="Traer del BCV" buttonClass="button" />
+        {proxima && (
+          <p>Próxima: {formatRate(proxima.rate)} desde el {formatDay(proxima.rate_date).split(",")[0]} {formatDate(proxima.rate_date).slice(0, 5)}{proxima.source === "manual" ? " · a mano" : ""}</p>
+        )}
+        <p className="muted small">Se actualiza sola todos los días con la tasa oficial del BCV.</p>
+        <ActionForm action={fetchRateAction} submit="Actualizar ahora" buttonClass="button" />
         <details>
           <summary>Escribirla a mano</summary>
           <ActionForm action={saveRateAction} submit="Guardar tasa" resetOnOk>

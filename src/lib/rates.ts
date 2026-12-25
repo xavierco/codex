@@ -46,7 +46,7 @@ export async function tasaDelDia(user: User, day: string, query: Query = sql): P
   const n = await siguienteTasa(user, day, query);
   const corto = (d: string) => formatDate(d).slice(0, 5);
   const publicada = n && `${n.source === "bcv" ? "El BCV ya publicó la" : "Hay una escrita a mano"} del ${corto(n.rate_date)}: ${formatRate(n.rate)}.`;
-  return { valor: "", siguiente: n ? formatRate(n.rate) : "", aviso: `No hay tasa guardada para el ${corto(day)}. ${publicada || "Escríbala o tráigala en Caja."}` };
+  return { valor: "", siguiente: n ? formatRate(n.rate) : "", aviso: `No hay tasa guardada para el ${corto(day)}. ${publicada || "Escríbala o actualícela en Caja."}` };
 }
 
 /** Fecha valor de la tasa con la que se guardó algo, para la bitácora. */

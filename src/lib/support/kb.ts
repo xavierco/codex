@@ -258,8 +258,8 @@ export const KB: Entrada[] = [
   {
     id: "tasa",
     titulo: "Tasa del BCV",
-    palabras: ["tasa", "bcv", "dolar", "bolivares", "traer del bcv", "falta la tasa"],
-    respuesta: "En «Caja», en «Tasa BCV», pulsa «Traer del BCV». Si no se puede leer la página del BCV, abre «Escribirla a mano», pon fecha y valor, y pulsa «Guardar tasa».",
+    palabras: ["tasa", "bcv", "dolar", "bolivares", "actualizar ahora", "tasa automatica", "falta la tasa"],
+    respuesta: "La tasa del BCV se actualiza sola: Citadent la consulta cada 30 minutos, sin pisar una escrita a mano.\nSi no quieres esperar, en «Caja», en «Tasa BCV», pulsa «Actualizar ahora», que sí reemplaza la de esa fecha valor.\nSi no se puede leer la página del BCV, abre «Escribirla a mano», pon fecha y valor, y pulsa «Guardar tasa».",
   },
   {
     id: "gastos",
