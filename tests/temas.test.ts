@@ -22,7 +22,7 @@ vi.mock("@/components/AvisoTemporal", () => ({ default: () => null }));
 
 import CashPage from "@/app/(app)/caja/page";
 import AgendaPage from "@/app/(app)/page";
-import { setTemaAction } from "@/app/actions";
+import { modoAction, setTemaAction } from "@/app/actions";
 import { createSession, insertUser, setupClinic, userBySession } from "@/lib/accounts";
 import { createAppointment } from "@/lib/appointments";
 import { createCharge } from "@/lib/billing";
@@ -32,7 +32,7 @@ import { saveAutoRate } from "@/lib/rates";
 import { setSessionCookie } from "@/lib/session";
 import { guardarTema, temaDeClinica } from "@/lib/tema";
 import { temaActual } from "@/lib/tema-actual";
-import { COOKIE_TEMA, TEMAS } from "@/lib/temas";
+import { COOKIE_MODO, COOKIE_TEMA, temaConModo, TEMAS } from "@/lib/temas";
 
 const HOY = "2026-12-25";
 let duenoToken = "";
@@ -130,6 +130,50 @@ describe("la cookie de las páginas sin sesión", () => {
     expect(await temaActual()).toBe("black");
     sesion.galletas.set(COOKIE_TEMA, "otro");
     expect(await temaActual()).toBe("white");
+  });
+});
+
+describe("claro u oscuro, de cada equipo", () => {
+  it("oscuro es Black; claro el del consultorio, o White si ese es Black; sin elección manda el consultorio", () => {
+    for (const { id } of TEMAS) {
+      expect(temaConModo(id, undefined)).toBe(id);
+      expect(temaConModo(id, "raro")).toBe(id);
+      expect(temaConModo(id, "oscuro")).toBe("black");
+      expect(temaConModo(id, "claro")).toBe(id === "black" ? "white" : id);
+    }
+  });
+
+  it("lo cambia cualquiera, también sin sesión; solo deja su cookie y no toca el consultorio", async () => {
+    await guardarTema(dueno, "vivo");
+    const antes = await sql("select count(*)::int as n from audit_log");
+    for (const token of [asistente.token, asistencial.token, ""]) {
+      como(token);
+      sesion.galletas.clear();
+      sesion.galletas.set(COOKIE_TEMA, "vivo");
+      await modoAction("oscuro");
+      expect(sesion.galletas.get(COOKIE_MODO)).toBe("oscuro");
+      expect(await temaActual()).toBe("black");
+      await modoAction("claro");
+      expect(await temaActual()).toBe("vivo");
+    }
+    expect(await temaDeClinica(dueno.clinicId)).toBe("vivo");
+    expect(await sql("select count(*)::int as n from audit_log")).toEqual(antes);
+  });
+
+  it("un valor fuera de la lista no se guarda ni cambia nada", async () => {
+    for (const malo of ["", "Oscuro", "black", "<script>"]) await modoAction(malo);
+    expect(sesion.galletas.has(COOKIE_MODO)).toBe(false);
+    sesion.galletas.set(COOKIE_MODO, "morado");
+    expect(await temaActual()).toBe("white");
+  });
+
+  it("entrar respeta la elección; al guardar la apariencia se ve lo guardado", async () => {
+    await modoAction("oscuro");
+    await setSessionCookie(duenoToken);
+    expect(await temaActual()).toBe("black");
+    expect((await elegir("menta")).ok).toBe("Apariencia guardada.");
+    expect(sesion.galletas.has(COOKIE_MODO)).toBe(false);
+    expect(await temaActual()).toBe("menta");
   });
 });
 

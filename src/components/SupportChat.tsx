@@ -1,5 +1,6 @@
 "use client";
 
+import { useRecogido } from "./useRecogido";
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { usePathname } from "next/navigation";
@@ -217,6 +218,8 @@ export default function SupportChat({ usuario, nombre }: { usuario: string; nomb
   const barra = modo === "barra" && plegable;
   // Círculo: al escribir en pantalla angosta, y en el periodontograma, donde abajo va su teclado.
   const compacto = !abierto && (path.includes("/periodontograma") || (angosto && tecleando));
+  // Con una respuesta sin leer se queda entero.
+  const recogido = useRecogido(!abierto && !compacto && !sinLeer, path);
 
   // El círculo no pisa el campo, «Guardar», el teclado del periodontograma ni la barra de pasos.
   useEffect(() => {
@@ -396,7 +399,7 @@ export default function SupportChat({ usuario, nombre }: { usuario: string; nomb
       <button
         ref={botonRef}
         type="button"
-        className={compacto ? "support-fab compacto" : "support-fab"}
+        className={compacto ? "support-fab compacto" : recogido ? "support-fab recogido" : "support-fab"}
         aria-label={compacto ? "Soporte 24/7" : undefined}
         hidden={abierto || (barra && !compacto)}
         aria-expanded={abierto}

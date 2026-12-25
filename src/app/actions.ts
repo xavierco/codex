@@ -25,7 +25,8 @@ import { LOGO_MESSAGE, MAX_LOGO_BYTES, removeLogo, saveLogo, setLogoShowName } f
 import type { Surface } from "@/lib/odontogram";
 import { createPatient, PatientInput, saveClinicalProfile, updatePatient } from "@/lib/patients";
 import { requirePermiso } from "@/lib/guardas";
-import { recordarTema, sessionToken, setSessionCookie, takeSessionCookie } from "@/lib/session";
+import { esModo } from "@/lib/temas";
+import { recordarModo, recordarTema, sessionToken, setSessionCookie, takeSessionCookie } from "@/lib/session";
 import { guardarTema } from "@/lib/tema";
 import type { Status } from "@/lib/statuses";
 import { markReviewed } from "@/lib/whatsapp/review";
@@ -433,8 +434,14 @@ export async function setTemaAction(_: FormState, form: FormData): Promise<FormS
   const user = await requirePermiso("setTemaAction");
   const result = await attempt(async () => recordarTema(await guardarTema(user, text(form, "tema"))));
   if (result.error !== undefined) return result;
+  await recordarModo(); // quien estaba en oscuro ve el tema que acaba de guardar
   revalidatePath("/", "layout");
   return { ok: "Apariencia guardada." };
+}
+
+/** Personal, de este equipo: no toca la base ni el tema del consultorio, así que no pide permiso. */
+export async function modoAction(modo: string) {
+  if (esModo(modo)) await recordarModo(modo);
 }
 
 const repeated = (form: FormData) => {

@@ -63,7 +63,6 @@ export default function AgendaTema(p: Props) {
   const hola = `${saludo(now)}, ${shortName(user.fullName)}`;
   const conClinica = tema === "celeste" || tema === "vivo" || tema === "menta";
   const titulo = !hoy ? formatDay(day) : tema === "black" ? "Agenda" : conClinica ? user.clinicName : hola;
-  const sub = [tema === "black" || (conClinica && !hoy) ? user.clinicName : "", hoy ? formatDay(day) : "Agenda del día", conClinica && hoy ? hola : ""].filter(Boolean).join(" · ");
   const q = p.medico ? `&medico=${p.medico}` : "";
   const porAtender = citas.filter((a) => POR_ATENDER.includes(a.status));
   const otras = citas.filter((a) => !POR_ATENDER.includes(a.status));
@@ -97,8 +96,14 @@ export default function AgendaTema(p: Props) {
       {p.avisos}
       <header className="at-cabeza">
         <div>
-          <h1>{titulo}</h1>
-          <p>{sub}</p>
+          {/* En el teléfono el consultorio ya está en la cabecera: aquí va el saludo, una sola vez (at-pc y at-tel). */}
+          <h1>{!hoy || tema === "black" ? titulo : conClinica ? <><span className="at-pc">{titulo}</span><span className="at-tel at-saludo">{hola}</span></> : <span className="at-saludo">{hola}</span>}</h1>
+          <p>
+            {(tema === "black" || (conClinica && !hoy)) && <span className="at-pc">{user.clinicName} · </span>}
+            {hoy ? formatDay(day) : "Agenda del día"}
+            {conClinica && hoy && <span className="at-pc"> · {hola}</span>}
+            {tema === "black" && hoy && <span className="at-tel at-saludo"> · {hola}</span>}
+          </p>
         </div>
         {p.filtros.length > 0 && (
           <nav className="at-filtro" aria-label="Filtrar por médico">

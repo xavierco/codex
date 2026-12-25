@@ -5,7 +5,7 @@ import { hasUsers, SESSION_DAYS, userBySession } from "./accounts";
 import { sha256, type User } from "./core";
 import { COOKIE_EQUIPO, DIAS_EQUIPO, marcaDeEquipo } from "./equipo";
 import { temaDeClinica } from "./tema";
-import { COOKIE_TEMA, type Tema } from "./temas";
+import { COOKIE_MODO, COOKIE_TEMA, type Modo, type Tema } from "./temas";
 
 const COOKIE = "odonto_sesion";
 const COOKIE_LUEGO = "citadent_correo_luego";
@@ -39,6 +39,14 @@ export async function recordarTema(tema: Tema) {
   if (tema === "white") return void store.delete(COOKIE_TEMA);
   const https = (await headers()).get("x-forwarded-proto") === "https";
   store.set(COOKIE_TEMA, tema, { httpOnly: true, sameSite: "lax", secure: https, path: "/", maxAge: 365 * 86_400 });
+}
+
+/** El claro u oscuro de este equipo; sin valor, se olvida y manda el tema del consultorio. */
+export async function recordarModo(modo?: Modo) {
+  const store = await cookies();
+  if (!modo) return void store.delete(COOKIE_MODO);
+  const https = (await headers()).get("x-forwarded-proto") === "https";
+  store.set(COOKIE_MODO, modo, { httpOnly: true, sameSite: "lax", secure: https, path: "/", maxAge: 365 * 86_400 });
 }
 
 export async function marcaGuardada(): Promise<string | undefined> {

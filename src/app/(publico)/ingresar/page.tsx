@@ -31,14 +31,16 @@ export default async function LoginPage() {
       <SiteFooter />
     </main>
   );
-  if (tema === "white") return formulario;
+  // La envoltura está siempre (en White no pinta nada): al pasar a oscuro no se pierde lo escrito.
   return (
-    <div className="t-ingreso">
+    <div className={tema === "white" ? "t-neutro" : "t-ingreso"}>
       {formulario}
-      <aside className="t-portada">
-        <p className="t-lema">{temaInfo(tema).lema}</p>
-        <p>Agenda, historia clínica, odontograma y caja en un solo lugar.</p>
-      </aside>
+      {tema !== "white" && (
+        <aside className="t-portada">
+          <p className="t-lema">{temaInfo(tema).lema}</p>
+          <p>Agenda, historia clínica, odontograma y caja en un solo lugar.</p>
+        </aside>
+      )}
     </div>
   );
 }

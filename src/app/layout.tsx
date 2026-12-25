@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { temaActual } from "@/lib/tema-actual";
-import { temaInfo } from "@/lib/temas";
+import { MENU_ANGOSTO, temaInfo } from "@/lib/temas";
 import "./globals.css";
 import "./temas.css";
 
@@ -17,7 +17,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   // El tema se pinta desde el servidor: no hay parpadeo. White no lleva atributo y queda como siempre.
   const tema = await temaActual();
   return (
-    <html lang="es-VE" data-tema={tema === "white" ? undefined : tema}>
+    <html lang="es-VE" data-tema={tema === "white" ? undefined : tema} data-menu={MENU_ANGOSTO.includes(tema) ? "angosto" : undefined}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: TEMA_INICIAL }} />
       </head>

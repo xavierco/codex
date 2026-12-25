@@ -14,7 +14,7 @@ import { hasLogo } from "@/lib/logo";
 import { formatUsd } from "@/lib/money";
 import { getHours, WEEKDAYS } from "@/lib/schedule";
 import { requirePermiso } from "@/lib/guardas";
-import { temaActual } from "@/lib/tema-actual";
+import { temaDeClinica } from "@/lib/tema";
 
 export default async function SettingsPage() {
   const user = await requirePermiso("/ajustes");
@@ -31,7 +31,7 @@ export default async function SettingsPage() {
   const services = await listServices(user);
   const hours = await getHours(user);
   const logo = await hasLogo(user.clinicId);
-  const tema = await temaActual();
+  const tema = await temaDeClinica(user.clinicId); // el guardado, aunque este equipo esté en oscuro
   const subirLogo = (
     <ActionForm action={uploadLogoAction} submit="Subir logo" resetOnOk>
       <LogoField />
@@ -71,7 +71,7 @@ export default async function SettingsPage() {
       </section>
       <section className="card stack" id="apariencia">
         <h2>Apariencia</h2>
-        <p className="muted">Cambia los colores y la disposición para todo el consultorio. Lo impreso sale siempre igual.</p>
+        <p className="muted">El tema es de todo el consultorio; el modo oscuro (la luna), solo de este equipo. Lo impreso sale siempre igual.</p>
         <Apariencia actual={tema} />
       </section>
       <AccountSection user={user} />

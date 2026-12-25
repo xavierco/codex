@@ -1,5 +1,7 @@
 "use client";
 
+import { usePathname } from "next/navigation";
+import { useRecogido } from "./useRecogido";
 import { flushSync } from "react-dom";
 import Link from "next/link";
 import DeviceHint from "@/components/DeviceHint";
@@ -32,6 +34,7 @@ export default function PublicSupportChat({ pista = null, guia = [], contacto }:
   const tituloId = useId();
   const panelId = useId();
   const [abierto, setAbierto] = useState(false);
+  const recogido = useRecogido(!abierto, usePathname());
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
   const [texto, setTexto] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -106,7 +109,7 @@ export default function PublicSupportChat({ pista = null, guia = [], contacto }:
       <button
         ref={botonRef}
         type="button"
-        className="support-fab"
+        className={recogido ? "support-fab recogido" : "support-fab"}
         hidden={abierto}
         aria-expanded={abierto}
         aria-controls={abierto ? panelId : undefined}

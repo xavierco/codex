@@ -12,6 +12,7 @@ import { hasLogo } from "@/lib/logo";
 import { shortName } from "@/lib/messages";
 import { requireUser } from "@/lib/session";
 import { temaActual } from "@/lib/tema-actual";
+import BotonModo from "@/components/BotonModo";
 import { puede, ROL_NOMBRE } from "@/lib/permisos";
 import { logoutAction } from "../actions";
 
@@ -21,7 +22,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const user = await requireUser();
   const roleLabel = ROL_NOMBRE[user.role];
   const logo = await hasLogo(user.clinicId);
-  const conTema = (await temaActual()) !== "white";
+  const tema = await temaActual();
+  const conTema = tema !== "white";
   // Un nombre largo, o con una palabra muy larga, baja de tamaño para no partirse.
   const nombreLargo = user.clinicName.length > 28 || user.clinicName.split(/\s+/).some((palabra) => palabra.length > 14);
   return (
@@ -60,12 +62,13 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
                 {logo.has && <span className="powered-by">Powered by Citadent</span>}
               </div>
             </div>
+            <BotonModo oscuro={tema === "black"} />
             <form action={logoutAction}>
               <button className="icon-button" aria-label="Salir" title="Salir"><Icon name="logout" /></button>
             </form>
           </header>
         </div>
-        <Nav muelita={conTema} ocultos={(["/caja", "/reportes", "/papeleo", "/usuarios"] as const).filter((ruta) => !puede(user, ruta))} />
+        <Nav muelita={conTema ? tema : undefined} ocultos={(["/caja", "/reportes", "/papeleo", "/usuarios"] as const).filter((ruta) => !puede(user, ruta))} />
         {conTema && <p className="t-powered">Powered by Citadent</p>}
         </div>
       </aside>

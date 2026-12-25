@@ -36,7 +36,7 @@ function Muelita({ path }: { path: string }) {
 }
 
 /** `ocultos`: lo que este perfil no puede abrir (lo decide permisos.ts en el servidor). */
-export default function Nav({ ocultos, muelita }: { ocultos: string[]; muelita?: boolean }) {
+export default function Nav({ ocultos, muelita }: { ocultos: string[]; muelita?: string }) {
   const path = usePathname();
   return (
     <nav className="nav">
@@ -52,7 +52,8 @@ export default function Nav({ ocultos, muelita }: { ocultos: string[]; muelita?:
         if (item.href === "/ajustes" && path.startsWith("/usuarios")) return <Fragment key={item.href}>{enlace("active movil")}{enlace("lateral")}</Fragment>;
         return <Fragment key={item.href}>{enlace([active && "active", item.lateral && "lateral"].filter(Boolean).join(" "))}</Fragment>;
       })}
-      {muelita && <Muelita path={path} />}
+      {/* Con la clave del tema vuelve a medir al pasar de claro a oscuro. */}
+      {muelita && <Muelita key={muelita} path={path} />}
     </nav>
   );
 }
