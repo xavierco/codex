@@ -3,16 +3,17 @@ import { randomUUID } from "node:crypto";
 import { MANUAL_MS } from "./limits.js";
 import pg from "pg";
 import { fullName, maskDocument } from "./mask.js";
+import { listActiveBranches } from "./branches.js";
 import type { Choice } from "./choice.js";
 import type { Gestion } from "./gestion.js";
 import { handleGestion } from "./gestion-flow.js";
-import type { GestionPayload, OfferVars, ReminderKind } from "./messages.js";
+import type { BranchLine, GestionPayload, OfferVars, ReminderKind } from "./messages.js";
 import { answerOffer, closeOffers, requeue, sharedPhone, startOffer, type Ctx, type OfferRow, type Q } from "./reschedule.js";
 import { courtesyDecision, type ReplyDetail } from "./parser.js";
 import { isWorkerMessageId } from "./message-id.js";
 import { BOOKING_KINDS, isBookingKind, type BookingKind, type BookingPayload, type BookingVars } from "./booking-messages.js";
 import { NO_BOOKING, type BookingReply } from "./booking.js";
-import { answerSession, answerWaitOffer, closeBooking, findSession, findWaitOffer, offerSlots, offerWaitlist, startBooking, sweep, type Outcome } from "./booking-flow.js";
+import { answerSession, answerWaitOffer, askBranchChange, branchChangeTarget, closeBooking, findSession, findWaitOffer, offerSlots, offerWaitlist, startBooking, sweep, type Outcome } from "./booking-flow.js";
 
 export type SessionState = "disconnected" | "qr" | "connected" | "paused" | "error";
 
@@ -46,6 +47,8 @@ export type OutboundJob = {
   starts_at: Date;
   attempts: number;
   offer?: OfferVars;
+  /** Sede de la cita, si tiene una asignada. */
+  branch?: BranchLine;
   /** Fase 5.1: datos del paciente y del pedido espontáneo. */
   sex?: string | null;
   confirmed?: boolean;
@@ -120,9 +123,9 @@ const quoted = (list: readonly string[]) => list.map((k) => `'${k}'`).join(",");
 /** Mensajes de agendamiento: responden a quien escribió (puede no ser paciente todavía). `$n` = ahora. */
 const conversational = (now: string) => `
   o.kind in (${quoted(BOOKING_KINDS)}) and not exists (select 1 from wa_optout x where x.phone = o.to_phone) and o.appt_starts_at > ${now}::timestamptz
-  and (o.kind in ('booking_slots','booking_ask_name','booking_ask_doc','booking_ask_consent')
+  and (o.kind in ('booking_slots','booking_ask_name','booking_ask_doc','booking_ask_consent','booking_ask_branch')
       and exists (select 1 from wa_booking_sessions s where s.id=o.payload->>'sessionId' and s.clinic_id=o.clinic_id
-        and s.step in ('need_name','need_doc','need_consent','choose_slot') and s.expires_at > ${now}::timestamptz)
+        and s.step in ('need_name','need_doc','need_consent','choose_slot','choose_branch') and s.expires_at > ${now}::timestamptz)
     or o.kind='booking_confirmed' and (o.appointment_id is null or exists (select 1 from appointments c where c.id=o.appointment_id
       and c.clinic_id=o.clinic_id and c.status in ('Confirmada','En camino') and c.starts_at = o.appt_starts_at))
     or o.kind='waitlist_offer' and exists (select 1 from wa_waitlist w where w.id=o.payload->>'waitlistId' and w.clinic_id=o.clinic_id and w.status='offered')
@@ -227,6 +230,10 @@ export class PgStore implements Store {
     return r?.n ?? 0;
   }
 
+  listActiveBranches(clinicId: string) {
+    return listActiveBranches((text, params) => this.q(text, params), clinicId);
+  }
+
   async claimNext(clinicId: string, now: Date, filter: ClaimFilter = {}): Promise<OutboundJob | null> {
     // Atascado en 'sending' (caída del worker o de la base): no se sabe si salió, así que NO se reenvía.
     await this.q("update wa_outbound set status='failed', error_code='envio_incierto' where clinic_id=$1 and transport='baileys' and status='sending' and next_attempt_at < $2::timestamptz", [clinicId, iso(new Date(now.getTime() - 10 * 60_000))]);
@@ -247,12 +254,14 @@ export class PgStore implements Store {
   }
 
   private async loadBooking(id: string, clinicId: string): Promise<OutboundJob | null> {
-    const [r] = await this.q<{ id: string; kind: BookingKind; to_phone: string; attempts: number; payload: BookingPayload | null; clinic_name: string; clinic_phone: string | null; full_name: string | null; sex: string | null; id_type: string | null; id_number: string | null; guardian_name: string | null; phone: string | null; draft_name: string | null; draft_doc: string | null }>(
+    const [r] = await this.q<{ id: string; kind: BookingKind; to_phone: string; attempts: number; payload: BookingPayload | null; clinic_name: string; clinic_phone: string | null; full_name: string | null; sex: string | null; id_type: string | null; id_number: string | null; guardian_name: string | null; phone: string | null; draft_name: string | null; draft_doc: string | null; branch_name: string | null; branch_address: string | null }>(
       `select o.id, o.kind, o.to_phone, o.attempts, o.payload, c.name as clinic_name, c.phone as clinic_phone,
-         p.full_name, p.sex, p.id_type, p.id_number, p.guardian_name, p.phone, s.draft_name, s.draft_doc
+         p.full_name, p.sex, p.id_type, p.id_number, p.guardian_name, p.phone, s.draft_name, s.draft_doc, b.name as branch_name, b.address as branch_address
        from wa_outbound o join clinics c on c.id=o.clinic_id
          left join patients p on p.id=o.patient_id and p.clinic_id=o.clinic_id
          left join wa_booking_sessions s on s.id=o.payload->>'sessionId' and s.clinic_id=o.clinic_id
+         left join appointments a on a.id=o.appointment_id and a.clinic_id=o.clinic_id
+         left join clinic_branches b on b.id=coalesce(o.payload->>'branchId', a.branch_id) and b.clinic_id=o.clinic_id
        where o.id=$1 and o.clinic_id=$2 and o.kind = any($3)`,
       [id, clinicId, [...BOOKING_KINDS]],
     );
@@ -272,6 +281,7 @@ export class PgStore implements Store {
         ...payload, name, sex: toGuardian ? null : r.sex, about: toGuardian ? fullName(r.full_name) : "",
         // El documento solo va en el comprobante.
         doc: r.kind === "booking_confirmed" ? doc : "", clinic: r.clinic_name, clinicPhone: r.clinic_phone,
+        branch: r.kind === "booking_confirmed" && r.branch_name ? { name: r.branch_name, address: r.branch_address ?? "" } : undefined,
       },
     };
   }
@@ -279,12 +289,13 @@ export class PgStore implements Store {
   private async load(id: string, clinicId: string): Promise<OutboundJob | null> {
     const [kind] = await this.q<{ kind: string }>("select kind from wa_outbound where id=$1 and clinic_id=$2", [id, clinicId]);
     if (kind && isBookingKind(kind.kind)) return this.loadBooking(id, clinicId);
-    const [r] = await this.q<{ id: string; clinic_id: string; kind: ReminderKind; to_phone: string; full_name: string; id_type: string | null; id_number: string | null; guardian_name: string | null; guardian_phone: string | null; phone: string | null; clinic_name: string; starts_at: Date; attempts: number; appointment_id: string; sex: string | null; status: string; payload: GestionPayload | null; shared_phone: boolean }>(
+    const [r] = await this.q<{ id: string; clinic_id: string; kind: ReminderKind; to_phone: string; full_name: string; id_type: string | null; id_number: string | null; guardian_name: string | null; guardian_phone: string | null; phone: string | null; clinic_name: string; starts_at: Date; attempts: number; appointment_id: string; sex: string | null; status: string; payload: GestionPayload | null; shared_phone: boolean; branch_name: string | null; branch_address: string | null }>(
       `select o.appointment_id, o.id, o.clinic_id, o.kind, o.to_phone, o.payload,
          exists (select 1 from wa_outbound g where g.clinic_id=o.clinic_id and g.to_phone=o.to_phone and g.appointment_id=o.appointment_id
-           and g.payload->>'shared'='true') as shared_phone, p.sex, a.status, p.full_name, p.id_type, p.id_number, p.guardian_name, p.guardian_phone, p.phone, c.name as clinic_name, a.starts_at, o.attempts
+           and g.payload->>'shared'='true') as shared_phone, p.sex, a.status, p.full_name, p.id_type, p.id_number, p.guardian_name, p.guardian_phone, p.phone, c.name as clinic_name, a.starts_at, o.attempts, b.name as branch_name, b.address as branch_address
        from wa_outbound o join appointments a on a.id=o.appointment_id and a.clinic_id=o.clinic_id
          join patients p on p.id=o.patient_id and p.clinic_id=o.clinic_id join clinics c on c.id=o.clinic_id
+         left join clinic_branches b on b.id=a.branch_id and b.clinic_id=a.clinic_id
        where o.id=$1 and o.clinic_id=$2`,
       [id, clinicId],
     );
@@ -320,6 +331,7 @@ export class PgStore implements Store {
       sex: shared || toGuardian ? null : r.sex, confirmed: r.status !== "Pendiente", gestion,
       doc: maskDocument(r.id_number, r.id_type),
       clinic_name: r.clinic_name, starts_at: startsAt, attempts: r.attempts, offer,
+      branch: r.branch_name ? { name: r.branch_name, address: r.branch_address ?? "" } : undefined,
     };
   }
 
@@ -557,6 +569,11 @@ export class PgStore implements Store {
       );
       const last = sent[0];
       const ctx: Ctx = { q, clinicId, phone, dry, now };
+      // Cambiar de sede la cita (solo con 2+ sedes activas; si no, el mensaje sigue su curso de siempre).
+      if (booking.branchChange) {
+        const moved = await this.branchChange(ctx, eventKey, gestion);
+        if (moved) return moved;
+      }
       // Un pedido nuevo y claro no lo absorbe la lista de horarios abierta (salvo que sea otro día para ella).
       if (!gestion || reply.choice) {
         const answered = await this.offerReply(ctx, eventKey, intent, at, detail, reply.choice, last?.reminded_at);
@@ -739,6 +756,22 @@ export class PgStore implements Store {
       await q("update wa_inbound set action=$2, needs_review=$3, processed_at=now() where id=$1", [inbound.id, action, review]);
       return "handled" as const;
     });
+  }
+
+  private async branchChange(c: Ctx, eventKey: string, gestion: Gestion | null) {
+    const target = await branchChangeTarget(c);
+    if (!target) return null;
+    const [inbound] = await c.q<{ id: string }>(
+      `insert into wa_inbound (id, event_key, from_phone, intent, clinic_id, appointment_id, received_at)
+       values ($1,$2,$3,'booking',$4,$5,clock_timestamp()) on conflict (event_key) do nothing returning id`,
+      [randomUUID(), `baileys:${c.clinicId}:${eventKey}`, c.phone, c.clinicId, target.id],
+    );
+    if (!inbound) return "duplicate" as const;
+    const held = await this.manualSince(c.q, c.clinicId, c.phone, new Date(c.now.getTime() - MANUAL_MS));
+    const out: Outcome = held ? { action: "manual_hold", review: true }
+      : await askBranchChange(c, target, gestion?.kind === "reschedule" ? { date: gestion.date } : undefined);
+    await c.q("update wa_inbound set action=$2, needs_review=$3, processed_at=now() where id=$1", [inbound.id, out.action, out.review]);
+    return "handled" as const;
   }
 
   /** La cita cancelada deja un hueco: se avisa a la lista de espera de ese día. */

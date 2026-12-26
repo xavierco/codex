@@ -2,11 +2,13 @@
 // del consultorio (el mismo del panel): por eso no puede haber doble reserva.
 import { randomUUID } from "node:crypto";
 import { addDays, dayKey, daySlots, instant, proposeSlots, SEARCH_DAYS, type Agenda, type Hours, type Slot } from "./availability.js";
+import { listActiveBranches, type Branch } from "./branches.js";
 import { BOOKING_KINDS, type BookingKind, type BookingPayload } from "./booking-messages.js";
 import type { BookingReply } from "./booking.js";
 import type { Choice } from "./choice.js";
 import { fullName } from "./mask.js";
-import type { Ctx, Q } from "./reschedule.js";
+import { normalizeText } from "./parser.js";
+import { closeOffers, requeue, startOffer, type Ctx, type Q } from "./reschedule.js";
 
 export const SESSION_TTL_MS = 2 * 3_600_000;
 export const WAIT_OFFER_TTL_MS = 45 * 60_000;
@@ -15,7 +17,9 @@ const MESSAGE_TTL_MS = 14 * 3_600_000;
 const MINUTES = 30;
 const MAX_OPTIONS = 3;
 const BUSY = ["Pendiente", "Confirmada", "En camino", "En sala", "Atendida"];
-const ACTIVE = ["need_name", "need_doc", "need_consent", "choose_slot"];
+const ACTIVE = ["need_name", "need_doc", "need_consent", "choose_slot", "choose_branch"];
+const OPEN = ["Pendiente", "Confirmada", "En camino"];
+const QUESTIONS = ["booking_slots", "booking_ask_name", "booking_ask_doc", "booking_ask_consent", "booking_ask_branch"];
 const BY_PATIENT = "por el paciente (WhatsApp Web)";
 const iso = (t: number | Date) => new Date(t).toISOString();
 
@@ -23,7 +27,10 @@ export type Outcome = { action: string; review: boolean; appointmentId?: string 
 type Session = {
   id: string; patient_id: string | null; step: string; draft_name: string | null; draft_doc: string | null;
   requested_date: string | null; slots: Slot[]; waitlist_offered_date: string | null; misses: number; updated_at: Date; expires_at: Date;
+  picked: Picked | null; appointment_id: string | null;
 };
+/** Mientras se pregunta la sede: `ids` en el orden numerado; `slot` al agendar; `reschedule` si además pidió otra fecha. */
+type Picked = { ids: string[]; slot?: { starts_at: string; ends_at: string }; waitlistId?: string; reschedule?: { date: string | null } };
 type Patient = { id: string; sex: string | null; whatsapp_opt_in: boolean | null };
 type WaitRow = { id: string; patient_id: string | null; phone: string; status: string; starts_at: Date; ends_at: Date; offer_expires_at: Date; updated_at: Date; desired_date: string };
 
@@ -32,7 +39,7 @@ const tag = (c: Ctx, action: string) => (c.dry ? `sim_${action}` : action);
 export async function findSession(c: Ctx): Promise<Session | null> {
   const [s] = await c.q<Session>(
     `select id, patient_id, step, draft_name, draft_doc, requested_date::text as requested_date, slots,
-       waitlist_offered_date::text as waitlist_offered_date, misses, updated_at, expires_at
+       waitlist_offered_date::text as waitlist_offered_date, misses, updated_at, expires_at, picked, appointment_id
      from wa_booking_sessions where clinic_id=$1 and phone=$2 and simulated=$3 and step = any($4) for update`,
     [c.clinicId, c.phone, c.dry, ACTIVE],
   );
@@ -76,7 +83,7 @@ export async function say(c: Ctx, kind: BookingKind, payload: BookingPayload, o:
   // Lo que aún no salió queda reemplazado; los comprobantes nunca se descartan.
   await c.q(
     "update wa_outbound set status='skipped' where clinic_id=$1 and to_phone=$2 and status='queued' and kind = any($3)",
-    [c.clinicId, phone, ["booking_slots", "booking_ask_name", "booking_ask_doc", "booking_ask_consent"]],
+    [c.clinicId, phone, QUESTIONS],
   );
   const rows = await c.q(
     `insert into wa_outbound (id, clinic_id, appointment_id, patient_id, kind, to_phone, appt_starts_at, template, transport, payload)
@@ -131,7 +138,7 @@ export async function offerSlots(
     waitlist = p?.whatsapp_opt_in !== false;
   }
   await patch(c, sessionId, {
-    step: "choose_slot", slots: JSON.stringify(slots), requested_date: requested, waitlist_offered_date: waitlist ? requested : null, misses: 0,
+    step: "choose_slot", picked: null, appointment_id: null, slots: JSON.stringify(slots), requested_date: requested, waitlist_offered_date: waitlist ? requested : null, misses: 0,
   });
   const v = o.taken ? "taken" : context === "date" ? "day" : context === "date_full" ? "full" : "near";
   await say(c, o.kind ?? "booking_slots", { v, greet: o.greet, registered: o.registered, date: requested, slots, waitlist, sessionId }, { patientId });
@@ -211,14 +218,16 @@ export async function createPatient(c: Ctx, s: Pick<Session, "draft_name" | "dra
 }
 
 /** Escribe la cita (ya verificada libre). En modo prueba no toca la agenda y devuelve null. */
-export async function insertAppointment(c: Ctx, patientId: string | null, start: string, end: string): Promise<string | null> {
+/** Sin `branchId` y con una sola sede activa, la cita queda en esa. */
+export async function insertAppointment(c: Ctx, patientId: string | null, start: string, end: string, branchId: string | null = null): Promise<string | null> {
   if (c.dry) return null;
   const id = `cita-${randomUUID()}`;
   const user = await author(c);
   await c.q(
-    `insert into appointments (id, clinic_id, patient_id, starts_at, ends_at, reason, status, created_by)
-     values ($1,$2,$3,$4,$5,'Solicitada por WhatsApp','Confirmada',$6)`,
-    [id, c.clinicId, patientId, start, end, user],
+    `insert into appointments (id, clinic_id, patient_id, starts_at, ends_at, reason, status, created_by, branch_id)
+     values ($1,$2,$3,$4,$5,'Solicitada por WhatsApp','Confirmada',$6,
+       coalesce($7::text, (select min(id) from clinic_branches where clinic_id=$2 and is_active having count(*)=1)))`,
+    [id, c.clinicId, patientId, start, end, user, branchId],
   );
   await audit(c, user, "cita_creada", "appointment", id, `Agendada ${BY_PATIENT}`);
   await c.q("update wa_waitlist set status='canceled', updated_at=clock_timestamp() where clinic_id=$1 and patient_id=$2 and desired_date=$3 and status='waiting'",
@@ -227,10 +236,106 @@ export async function insertAppointment(c: Ctx, patientId: string | null, start:
 }
 
 /** Crea la cita y encola el comprobante. */
-async function book(c: Ctx, patientId: string | null, start: string, end: string, sessionId?: string): Promise<string | null> {
-  const id = await insertAppointment(c, patientId, start, end);
-  await say(c, "booking_confirmed", { startsAt: start, sessionId }, { patientId, appointmentId: id });
+async function book(c: Ctx, patientId: string | null, start: string, end: string, sessionId?: string, branchId: string | null = null): Promise<string | null> {
+  const id = await insertAppointment(c, patientId, start, end, branchId);
+  await say(c, "booking_confirmed", { startsAt: start, sessionId, ...(c.dry && branchId ? { branchId } : {}) }, { patientId, appointmentId: id });
   return id;
+}
+
+// ───────── Sede (solo con dos o más activas) ─────────
+
+/** Guarda lo elegido y pregunta la sede con la lista numerada. */
+async function askBranch(c: Ctx, sessionId: string, patientId: string | null, branches: Branch[], picked: Omit<Picked, "ids">, v?: "change" | "retry", misses = 0) {
+  await patch(c, sessionId, {
+    step: "choose_branch", picked: JSON.stringify({ ...picked, ids: branches.map((b) => b.id) }), misses,
+  });
+  await say(c, "booking_ask_branch", { v, sessionId, branches: branches.map(({ name, address }) => ({ name, address })) }, { patientId });
+}
+
+/** La cita a la que se le puede cambiar la sede: la próxima, de un solo paciente y con 2+ sedes activas. */
+export async function branchChangeTarget(c: Ctx): Promise<{ id: string; patient_id: string } | null> {
+  if ((await listActiveBranches(c.q, c.clinicId)).length < 2) return null;
+  const found = await c.q<{ id: string; patient_id: string }>(
+    `select a.id, a.patient_id from appointments a join patients p on p.id=a.patient_id and p.clinic_id=a.clinic_id
+     where a.clinic_id=$1 and right(regexp_replace(coalesce(nullif(p.phone,''), p.guardian_phone, ''),'\\D','','g'),10)=right($2,10)
+       and a.status = any($3) and a.starts_at > $4::timestamptz and p.whatsapp_opt_in = true
+       and not exists (select 1 from wa_optout x where x.phone=$2)
+     order by a.starts_at, a.id`,
+    [c.clinicId, c.phone, OPEN, iso(c.now)],
+  );
+  return found.length && found.every((a) => a.patient_id === found[0].patient_id) ? found[0] : null;
+}
+
+export async function askBranchChange(c: Ctx, target: { id: string; patient_id: string }, reschedule?: { date: string | null }): Promise<Outcome> {
+  await closeOffers(c.q, c.clinicId, c.phone);
+  const sessionId = await newSession(c, "choose_branch", target.patient_id, null);
+  await patch(c, sessionId, { appointment_id: target.id });
+  await askBranch(c, sessionId, target.patient_id, await listActiveBranches(c.q, c.clinicId), { reschedule }, "change");
+  return { action: tag(c, "branch_asked"), review: false, appointmentId: target.id };
+}
+
+/** El número de la lista, o el nombre de una sola de las sedes. */
+function pickedBranch(ids: string[], active: Branch[], said: string, choice: Choice | null): Branch | undefined {
+  if (choice?.type === "option") return active.find((b) => b.id === ids[choice.n - 1]);
+  const text = ` ${said} `;
+  const named = active.filter((b) => {
+    const name = normalizeText(b.name).replace(/^sede /, "");
+    return !!name && text.includes(` ${name} `);
+  });
+  return named.length === 1 ? named[0] : undefined;
+}
+
+async function answerBranch(c: Ctx, s: Session, b: BookingReply, choice: Choice | null): Promise<Outcome> {
+  const { ids, slot, waitlistId, reschedule } = s.picked!;
+  const active = await listActiveBranches(c.q, c.clinicId);
+  // Se desactivaron sedes entretanto: con una sola ya no hay nada que preguntar.
+  const branch = active.length === 1 ? active[0] : pickedBranch(ids, active, b.said, choice);
+  if (choice?.type === "option") {
+    const seen = await c.q(
+      `select 1 from wa_outbound where clinic_id=$1 and to_phone=$2 and payload->>'sessionId'=$3 and kind='booking_ask_branch'
+         and (status in ('sending','sent','delivered','read') or ($4::boolean and status='skipped' and error_code='dry_run'))`,
+      [c.clinicId, c.phone, s.id, c.dry],
+    );
+    if (!seen.length) return { action: "booking_unseen", review: true };
+  }
+  if (!branch) {
+    const date = choice?.type === "date" ? choice.date : b.request ? b.date : null;
+    if (slot && (date || b.request)) return offerSlots(c, s.id, s.patient_id, date ?? s.requested_date, { greet: b.request && b.salutes });
+    if (b.courtesy) return { action: "booking_courtesy", review: false };
+    if (s.misses >= 2 || !active.length) {
+      await closeSession(c.q, s.id, "canceled");
+      await say(c, "booking_canceled", { v: "reception", sessionId: s.id }, { patientId: s.patient_id });
+      return { action: "booking_unrecognized", review: true };
+    }
+    await askBranch(c, s.id, s.patient_id, active, { slot, waitlistId, reschedule }, "retry", s.misses + 1);
+    return { action: tag(c, "booking_retry"), review: false };
+  }
+
+  if (s.appointment_id) {
+    await closeSession(c.q, s.id, "completed");
+    const [appt] = await c.q<{ starts_at: Date }>(
+      "select starts_at from appointments where id=$1 and clinic_id=$2 and status = any($3) and starts_at > $4::timestamptz",
+      [s.appointment_id, c.clinicId, OPEN, iso(c.now)],
+    );
+    if (!appt) return { action: "offer_stale", review: true };
+    if (!c.dry) {
+      await c.q("update appointments set branch_id=$3, updated_at=now() where id=$1 and clinic_id=$2", [s.appointment_id, c.clinicId, branch.id]);
+      await audit(c, await author(c), "cita_sede", "appointment", s.appointment_id, `Sede cambiada ${BY_PATIENT}`);
+    }
+    await say(c, "booking_confirmed", { v: "change", startsAt: iso(new Date(appt.starts_at)), sessionId: s.id, branchId: branch.id }, { patientId: s.patient_id });
+    const offered = !reschedule || (await startOffer(c, s.appointment_id, reschedule.date));
+    return { action: tag(c, "branch_changed"), review: !offered, appointmentId: s.appointment_id };
+  }
+
+  // En modo prueba la cita «cancelada» de la lista de espera sigue en la agenda.
+  if (!(waitlistId && c.dry) && !(await stillFree(c, s.patient_id, Date.parse(slot!.starts_at), Date.parse(slot!.ends_at)))) {
+    return offerSlots(c, s.id, s.patient_id, null, { taken: true });
+  }
+  if (waitlistId) await setWait(c, waitlistId, "booked");
+  const isNew = (await c.q("select 1 from patients where id=$1 and provisional", [s.patient_id])).length > 0;
+  await closeSession(c.q, s.id, "completed", c.dry);
+  const appointmentId = await book(c, s.patient_id, slot!.starts_at, slot!.ends_at, s.id, branch.id);
+  return { action: tag(c, waitlistId ? "waitlist_booked" : "booked_wa"), review: !waitlistId && isNew, appointmentId };
 }
 
 /**
@@ -241,10 +346,14 @@ export async function answerSession(c: Ctx, s: Session, b: BookingReply, choice:
     // En «autoriza recordatorios», un NO es la respuesta, no abandonar.
     if (!(s.step === "need_consent" && b.consent === "no")) {
       await closeSession(c.q, s.id, "canceled");
-      await say(c, "booking_canceled", { v: "closed", sessionId: s.id }, { patientId: s.patient_id });
+      // Desistir de cambiar de sede no cancela ni descarta la cita.
+      if (s.appointment_id) await requeue(c, "ack_reschedule_keep", s.appointment_id, s.patient_id!);
+      else await say(c, "booking_canceled", { v: "closed", sessionId: s.id }, { patientId: s.patient_id });
       return { action: tag(c, "booking_closed"), review: false };
     }
   }
+
+  if (s.step === "choose_branch") return answerBranch(c, s, b, choice);
 
   if (s.step !== "choose_slot") {
     if (b.courtesy) return { action: "booking_courtesy", review: false };
@@ -324,6 +433,11 @@ export async function answerSession(c: Ctx, s: Session, b: BookingReply, choice:
     if (!(await stillFree(c, s.patient_id, Date.parse(slot.starts_at), Date.parse(slot.ends_at)))) {
       return offerSlots(c, s.id, s.patient_id, null, { taken: true });
     }
+    const branches = await listActiveBranches(c.q, c.clinicId);
+    if (branches.length > 1) {
+      await askBranch(c, s.id, s.patient_id, branches, { slot: { starts_at: slot.starts_at, ends_at: slot.ends_at } });
+      return { action: tag(c, "booking_data"), review: false };
+    }
     const isNew = (await c.q("select 1 from patients where id=$1 and provisional", [s.patient_id])).length > 0;
     await closeSession(c.q, s.id, "completed", c.dry);
     const appointmentId = await book(c, s.patient_id, slot.starts_at, slot.ends_at, s.id);
@@ -396,6 +510,13 @@ export async function answerWaitOffer(c: Ctx, w: WaitRow, yes: boolean, at: Date
   const inTime = open && at < new Date(w.offer_expires_at);
   // En modo prueba la cita «cancelada» sigue en la agenda: no se comprueba.
   if (inTime && (c.dry || (await stillFree(c, w.patient_id, start.getTime(), end.getTime())))) {
+    const branches = await listActiveBranches(c.q, c.clinicId);
+    if (branches.length > 1) {
+      // La fila sigue «ofrecida» hasta que elija: si no contesta, vence y pasa al siguiente.
+      const sessionId = await newSession(c, "choose_branch", w.patient_id, null);
+      await askBranch(c, sessionId, w.patient_id, branches, { slot: { starts_at: iso(start), ends_at: iso(end) }, waitlistId: w.id });
+      return { action: tag(c, "booking_data"), review: false };
+    }
     await setWait(c, w.id, "booked");
     const appointmentId = await book(c, w.patient_id, iso(start), iso(end));
     return { action: tag(c, "waitlist_booked"), review: false, appointmentId };
@@ -440,5 +561,5 @@ export async function closeBooking(q: Q, clinicId: string, phone: string, optOut
     await q("update wa_waitlist set offer_expires_at=now(), updated_at=clock_timestamp() where clinic_id=$1 and phone=$2 and status='offered'", [clinicId, phone]);
   }
   await q("update wa_outbound set status='skipped' where clinic_id=$1 and to_phone=$2 and status='queued' and kind = any($3)",
-    [clinicId, phone, ["booking_slots", "booking_ask_name", "booking_ask_doc", "booking_ask_consent", "waitlist_offer"]]);
+    [clinicId, phone, [...QUESTIONS, "waitlist_offer"]]);
 }

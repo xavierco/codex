@@ -27,12 +27,16 @@ export type Visit = {
   created_at: Date;
   status: Status;
   reason: string;
+  branch_name?: string | null;
+  branch_address?: string | null;
   /** Última vez que se envió cada tipo de mensaje. */
   sent: Partial<Record<ReminderKind, Date>>;
 };
 
 const SELECT = `select a.id, a.patient_id, p.full_name as patient_name, p.id_type, p.id_number, p.phone, p.guardian_name, p.guardian_phone, p.whatsapp_opt_in,
-  a.starts_at, a.ends_at, a.created_at, a.status, a.reason, a.doctor_id from appointments a join patients p on p.id = a.patient_id`;
+  a.starts_at, a.ends_at, a.created_at, a.status, a.reason, a.doctor_id,
+  b.name as branch_name, b.address as branch_address from appointments a join patients p on p.id = a.patient_id
+  left join clinic_branches b on b.id = a.branch_id and b.clinic_id = a.clinic_id`;
 
 async function visitsWhere(user: User, where: string, params: unknown[]): Promise<Visit[]> {
   const rows = await sql<Omit<Visit, "sent" | "patient_doc"> & { id_type: string | null; id_number: string | null }>(`${SELECT} where a.clinic_id=$1 and ${where} order by a.starts_at`, [user.clinicId, ...params]);
@@ -77,7 +81,8 @@ export function contactOf(visit: Visit): { phone: string | null; to: string; abo
 export async function messageData(user: User, visit: Visit): Promise<MessageData> {
   const [clinic] = await sql<{ name: string; address: string }>("select name, coalesce(address,'') as address from clinics where id=$1", [user.clinicId]);
   const { to, about } = contactOf(visit);
-  return { clinic: clinic.name, address: clinic.address, to, about, doc: visit.patient_doc, startsAt: visit.starts_at, confirmed: visit.status === "Confirmada" };
+  return { clinic: clinic.name, address: clinic.address, to, about, doc: visit.patient_doc, startsAt: visit.starts_at, confirmed: visit.status === "Confirmada",
+    ...(visit.branch_name ? { branch: { name: visit.branch_name, address: visit.branch_address ?? "" } } : {}) };
 }
 
 export async function dueReminders(user: User, now: Date = new Date()): Promise<{ visit: Visit; kind: "24h" | "2h" }[]> {

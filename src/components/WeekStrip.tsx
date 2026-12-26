@@ -10,9 +10,9 @@ export function weekStart(day: string): string {
   return addDays(day, -((weekday + 6) % 7));
 }
 
-export default function WeekStrip({ selected, today, busy, medico }: { selected: string; today: string; busy: Set<string>; medico?: string }) {
-  // El filtro por médico se conserva al cambiar de día.
-  const q = medico ? `&medico=${medico}` : "";
+export default function WeekStrip({ selected, today, busy, medico, sede }: { selected: string; today: string; busy: Set<string>; medico?: string; sede?: string }) {
+  // Los filtros por médico y por sede se conservan al cambiar de día.
+  const q = (medico ? `&medico=${medico}` : "") + (sede ? `&branch_id=${sede}` : "");
   const monday = weekStart(selected);
   const month = new Intl.DateTimeFormat("es-VE", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${selected}T12:00:00Z`));
   const arrow = (offset: number, label: string, icon: "left" | "right") => (

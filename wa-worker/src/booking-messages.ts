@@ -1,14 +1,14 @@
 // Textos de la Fase 4 (agendamiento y lista de espera). Trato de usted; el saludo va solo en el primer mensaje.
 import { dayKey, instant } from "./availability.js";
-import { card, courtesyTitle, greeting, slotList } from "./messages.js";
+import { branchTitle, card, courtesyTitle, greeting, slotList, type BranchLine } from "./messages.js";
 import { fullName } from "./mask.js";
 
-export const BOOKING_KINDS = ["booking_slots", "booking_ask_name", "booking_ask_doc", "booking_ask_consent", "booking_confirmed", "booking_canceled",
+export const BOOKING_KINDS = ["booking_slots", "booking_ask_name", "booking_ask_doc", "booking_ask_consent", "booking_ask_branch", "booking_confirmed", "booking_canceled",
   "waitlist_joined", "waitlist_offer", "waitlist_taken", "gestion_info", "ai_reply"] as const;
 export type BookingKind = (typeof BOOKING_KINDS)[number];
 export const isBookingKind = (kind: string): kind is BookingKind => (BOOKING_KINDS as readonly string[]).includes(kind);
 
-export type Variant = "day" | "near" | "full" | "taken" | "retry" | "closed" | "reception" | "no_consent" | "declined" | "no_appt" | "not_found";
+export type Variant = "day" | "near" | "full" | "taken" | "retry" | "closed" | "reception" | "no_consent" | "declined" | "no_appt" | "not_found" | "change";
 export type BookingPayload = {
   v?: Variant;
   greet?: boolean;
@@ -22,11 +22,15 @@ export type BookingPayload = {
   startsAt?: string;
   sessionId?: string;
   waitlistId?: string;
+  /** Sedes a elegir, en el orden en que se numeran. */
+  branches?: BranchLine[];
+  /** Sede recién cambiada de una cita (en modo prueba la cita no la tiene). */
+  branchId?: string;
   /** Fase 5.2: respuesta final del asistente (kind `ai_reply`). */
   text?: string;
 };
 /** `name`: a quién se escribe. `about`: el paciente, si se escribe a su representante. `doc`: ya enmascarado. */
-export type BookingVars = BookingPayload & { name?: string; sex?: string | null; about?: string; doc?: string; clinic: string; clinicPhone?: string | null; now: Date };
+export type BookingVars = BookingPayload & { name?: string; sex?: string | null; about?: string; doc?: string; clinic: string; clinicPhone?: string | null; now: Date; branch?: BranchLine };
 
 const fmtDay = new Intl.DateTimeFormat("es-VE", { timeZone: "America/Caracas", weekday: "long", day: "2-digit", month: "2-digit" });
 const oneDot = (text: string) => text.replace(/([ap]\.\s?m\.\*?)\./g, "$1");
@@ -81,10 +85,18 @@ function compose(kind: Exclude<BookingKind, "ai_reply">, v: BookingVars): string
         : "";
       return block(opening, v.registered ? "Muchas gracias, su registro quedó listo." : "", about ? `Horarios para la cita de *${about}*.` : "", intro, list, answer, wait, "Si no desea reservar, responda *0*.", bye);
     }
+    case "booking_ask_branch": {
+      const options = (v.branches ?? []).map((b, i) => [`*${i + 1}* ${branchTitle(b.name)}`, b.address?.trim()].filter(Boolean).join("\n")).join("\n");
+      const change = v.v === "change";
+      return block(v.v === "retry" ? "Disculpe, no logramos identificar la sede." : "",
+        change ? "Con mucho gusto. ¿A cuál de nuestras sedes desea cambiar su cita?" : "Con mucho gusto. Antes de confirmar, ¿en cuál de nuestras sedes prefiere atenderse?",
+        options, `Responda con el número de la opción. ${change ? "Si prefiere dejarla como está" : "Si no desea reservar"}, responda *0*.`, bye);
+    }
     case "booking_confirmed": {
+      if (v.v === "change") return block(`Listo${name ? `, *${name}*` : ""}. Actualizamos la sede ${about ? `de la cita de *${about}*` : "de su cita"}:`, at ? card(at, v.doc, v.branch) : "", `¡Le esperamos!\n${bye}`);
       const opening = `¡Excelente${name ? `, *${name}*` : ""}!`;
       const appt = about ? `La cita de *${about}*` : "Su cita";
-      return block(`${opening} ${appt} ha quedado *confirmada*.`, at ? card(at, v.doc) : "", "Será un placer atenderle.", `¡Le esperamos!\n${bye}`);
+      return block(`${opening} ${appt} ha quedado *confirmada*.`, at ? card(at, v.doc, v.branch) : "", "Será un placer atenderle.", `¡Le esperamos!\n${bye}`);
     }
     case "booking_canceled": {
       if (v.v === "reception") return block(hello, "Hemos recibido su solicitud de cita. Nuestro equipo de recepción le confirmará por este medio.", bye);

@@ -84,3 +84,5 @@ En Citadent (servidor, nunca el navegador) se definen `WA_WORKER_TOKEN` (el mism
 npm test          # sin conexión a WhatsApp real: sockets y base simulados
 npm run typecheck
 ```
+
+- Sedes (migraciones 036 y 037): con 2+ sedes activas, el flujo sin IA pregunta la sede (lista numerada) antes de confirmar y permite cambiarla («cambiar de sede»). Reprogramar conserva la sede.

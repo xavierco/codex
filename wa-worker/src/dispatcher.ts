@@ -207,7 +207,7 @@ export function buildText(job: OutboundJob, now: Date = new Date()): string {
   const later = job.gestion?.later ? new Date(job.gestion.later) : undefined;
   return renderMessage(job.kind, {
     ...job.gestion, later, sex: job.sex, confirmed: job.confirmed,
-    name: job.name, about: job.about, doc: job.doc, clinic: job.clinic_name, startsAt: job.starts_at, now, offer: job.offer,
+    name: job.name, about: job.about, doc: job.doc, clinic: job.clinic_name, startsAt: job.starts_at, now, offer: job.offer, branch: job.branch,
   });
 }
 

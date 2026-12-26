@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { patientContext, runTool, ToolError, TOOLS, type TurnState } from "./ai-tools.js";
 import { addDays, dayKey } from "./availability.js";
+import type { Branch } from "./branches.js";
 import { closeBooking, say } from "./booking-flow.js";
 import type { Brain, InboundMessage } from "./inbound.js";
 import { MANUAL_MS } from "./limits.js";
@@ -12,7 +13,7 @@ import { closeOffers, type Ctx, type Q } from "./reschedule.js";
 import type { PgStore, SessionRow } from "./store.js";
 
 export type BrainOptions = {
-  store: Pick<PgStore, "getSession" | "query" | "transact">;
+  store: Pick<PgStore, "getSession" | "query" | "transact" | "listActiveBranches">;
   apiKey: string;
   model: string;
   timeoutMs: number;
@@ -45,7 +46,7 @@ No narre sus acciones internas («un momento mientras…», «voy a consultar»)
 
 Veracidad:
 - Si no hay una cita registrada, dígalo con cortesía y ofrezca ayuda: no especule sobre la causa ni explique fallos o mensajes anteriores (por ejemplo, nunca suponga que recepción la está registrando).
-- Precios, tratamientos, doctores, direcciones, formas de pago y horarios salen exclusivamente de las herramientas. Nunca los invente ni los estime.
+- Precios, tratamientos, doctores, direcciones, formas de pago y horarios salen exclusivamente de las herramientas (las sedes y sus direcciones, también del contexto). Nunca los invente ni los estime.
 - Si un dato no está en get_clinic_info, diga amablemente que recepción lo confirmará y llame escalate_to_reception.
 - Ofrezca solo horarios devueltos por check_available_slots.
 - Nunca diga que una cita quedó agendada, confirmada, reprogramada o cancelada si la herramienta correspondiente no respondió ok.
@@ -58,6 +59,11 @@ Citas:
 - Nunca cancele sin confirmación explícita previa. Antes de cancelar, pregunte indicando día y hora y ofrezca con tacto reprogramar, por ejemplo: «¿Desea *cancelar* su cita del *miércoles, 30/12 a las 8:00 a. m.*, o prefiere *reprogramar* para otro día?». Solo cuando confirme que desea cancelar, llame cancel_appointment con confirmed_by_patient=true. Luego confirme que quedó *cancelada* y despídase amablemente con *Nombre del Consultorio*, sin insistir en reagendar.
 - Al reprogramar, pase exclude_appointment_id (la cita que se mueve) a check_available_slots para no ofrecer el mismo horario que ya tiene.
 - Tras agendar, confirmar, reprogramar o cancelar, el sistema envía el comprobante; no necesita redactarlo.
+
+Sedes:
+- Si el contexto no trae «Sedes activas» o trae una sola, no pregunte por la sede ni la mencione como opción.
+- Con dos o más sedes activas, al agendar pregunte amablemente en qué sede prefiere atenderse (si aún no la indicó) antes de llamar book_appointment, y envíe su branch_id. Al reprogramar, mantenga la sede de la cita (no envíe branch_id) salvo que pida cambiarla.
+- Al informar una cita que tiene sede, incluya la sede en negrita (*Sede …*) y su dirección, en tono cálido y formal.
 
 Salud: no dé diagnósticos, tratamientos ni indicaciones médicas. Ante dolor intenso, sangrado, inflamación, golpe u otra urgencia, llame escalate_to_reception e indique que recepción le atenderá; si hay riesgo grave, que acuda a un servicio de emergencias.
 
@@ -123,7 +129,7 @@ async function history(q: Q, clinicId: string, phone: string, now: Date): Promis
 const fmtNow = new Intl.DateTimeFormat("es-VE", { timeZone: "America/Caracas", weekday: "long", day: "2-digit", month: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit" });
 const fmtWeekday = new Intl.DateTimeFormat("es-VE", { timeZone: "UTC", weekday: "long" });
 /** Parte que cambia en cada turno: va después del punto de caché. */
-function context(clinic: string, now: Date, greet: boolean, patients: Awaited<ReturnType<typeof patientContext>>, offered: TurnState["offered"]): string {
+function context(clinic: string, now: Date, greet: boolean, patients: Awaited<ReturnType<typeof patientContext>>, offered: TurnState["offered"], branches: Branch[] = []): string {
   const today = dayKey(now);
   const days = Array.from({ length: 10 }, (_, i) => addDays(today, i)).map((d) => `${fmtWeekday.format(new Date(`${d}T12:00:00Z`))} ${d}`);
   const known = patients.patients.map(({ document: _, ...p }) => p);
@@ -132,6 +138,7 @@ function context(clinic: string, now: Date, greet: boolean, patients: Awaited<Re
     `Ahora en Caracas: ${fmtNow.format(now)}`,
     `Próximos días (el primero es hoy): ${days.join("; ")}`,
     `Pacientes de este número: ${JSON.stringify(known)}`,
+    ...(branches.length ? [`Sedes activas: ${JSON.stringify(branches)}`] : []),
     ...(offered?.length ? [`Últimos horarios consultados (verifique el número de opción contra su último mensaje): ${JSON.stringify(offered)}`] : []),
     greet ? `Debe saludar. Comience obligatoriamente su respuesta con este saludo cálido: «${greeting(now, patients, clinic)}»` : "La conversación ya está en curso: no salude de nuevo.",
   ].join("\n");
@@ -245,6 +252,7 @@ export function createBrain(o: BrainOptions): Brain {
     const lastSaid = [...past].reverse().find((t) => t.role === "assistant")?.content ?? "";
     const state: TurnState = { receipts: [], done: [], escalated: false, booked: false, appointmentId: null, askedCancel: /cancel/i.test(lastSaid) && /[?¿]/.test(lastSaid) };
     const patients = await patientContext({ q, clinicId, phone, dry, now });
+    const branches = await o.store.listActiveBranches(clinicId);
     // Con una sola cita en pie y la conversación hablando de reprogramar, esa es la que se está moviendo.
     const appointments = patients.patients.flatMap((p) => p.appointments);
     if (appointments.length === 1 && /reprogram/i.test(`${lastSaid} ${userText}`)) state.rescheduling = appointments[0].appointment_id;
@@ -254,7 +262,7 @@ export function createBrain(o: BrainOptions): Brain {
     let failedChange = false;
     const system = [
       { type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } },
-      { type: "text", text: context(name, now, greet, patients, offered) },
+      { type: "text", text: context(name, now, greet, patients, offered, branches) },
     ];
     const messages: unknown[] = [...past.map((t) => ({ role: t.role, content: t.content })), { role: "user", content: userText }];
     const reception = `Con mucho gusto. Nuestro equipo de recepción le responderá por este medio.\n\n*${name}*`;
@@ -266,7 +274,7 @@ export function createBrain(o: BrainOptions): Brain {
           [clinicId, day, (res.usage?.input_tokens ?? 0) + (res.usage?.cache_creation_input_tokens ?? 0), res.usage?.output_tokens ?? 0, res.usage?.cache_read_input_tokens ?? 0],
         );
         if (res.stop_reason === "end_turn") {
-          const names = [name, ...patients.patients.flatMap((p) => [p.name, "writes_guardian" in p ? p.writes_guardian ?? "" : ""])];
+          const names = [name, ...branches.flatMap((b) => [b.name, b.address]), ...patients.patients.flatMap((p) => [p.name, "writes_guardian" in p ? p.writes_guardian ?? "" : ""])];
           const reply = polish(res.content.filter((b) => b.type === "text").map((b) => b.text).join("\n").trim(), names);
           if (!reply) throw new Error("empty_reply");
           // Si un cambio falló y se le remite a recepción, recepción tiene que enterarse.

@@ -9,6 +9,7 @@ import { instant } from "../src/availability.js";
 import { loadConfig } from "../src/config.js";
 import { MANUAL_MS } from "../src/limits.js";
 import { resetFailures, runInteractive, type Deps } from "../src/dispatcher.js";
+import { buildText } from "../src/dispatcher.js";
 import { handleInbound } from "../src/inbound.js";
 import { PgStore } from "../src/store.js";
 import { FakeSender } from "./fakes.js";
@@ -41,7 +42,7 @@ afterAll(() => db.close());
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
-  for (const t of ["wa_ai_messages", "wa_ai_usage", "wa_dispatch_log", "wa_outbound", "wa_inbound", "wa_optout", "wa_booking_sessions", "wa_waitlist", "wa_reschedule_offers", "appointments", "patients", "wa_sessions"]) await sql(`delete from ${t}`);
+  for (const t of ["wa_ai_messages", "wa_ai_usage", "wa_dispatch_log", "wa_outbound", "wa_inbound", "wa_optout", "wa_booking_sessions", "wa_waitlist", "wa_reschedule_offers", "appointments", "clinic_branches", "patients", "wa_sessions"]) await sql(`delete from ${t}`);
   await sql(`insert into wa_sessions (clinic_id, state, enabled, dry_run, window_start_hour, window_end_hour, max_per_hour, max_per_day, ai_enabled, ai_knowledge_base)
     values ('c1','connected',true,false,8,20,200,1000,true,'Consulta: $30. Limpieza: $40.')`);
   resetFailures();
@@ -466,5 +467,93 @@ describe("enrutamiento y fallback determinista", () => {
   });
   it("configuración por defecto", () => {
     expect(loadConfig({})).toMatchObject({ anthropicApiKey: "", waAiModel: "claude-haiku-4-5-20251001", waAiTimeoutMs: 12_000, composingMinMs: 800, composingMaxMs: 1600 });
+  });
+});
+
+describe("sedes", () => {
+  const branch = (id: string, name: string, extra: { def?: boolean; active?: boolean; clinic?: string } = {}) =>
+    sql("insert into clinic_branches (id, clinic_id, name, address, is_default, is_active) values ($1,$2,$3,$4,$5,$6)",
+      [id, extra.clinic ?? "c1", name, `Av. ${name}`, extra.def ?? false, extra.active ?? true]);
+  const two = async () => { await branch("s1", "Centro", { def: true }); await branch("s2", "Este"); };
+  const ctx = () => ({ q: sql as never, clinicId: "c1", phone: ANA, dry: false, now: NOW });
+  const state = (): TurnState => ({ receipts: [], done: [], escalated: false, booked: false, appointmentId: null, askedCancel: false });
+  const rows = () => sql<{ branch_id: string | null; starts_at: Date }>("select branch_id, starts_at from appointments order by starts_at");
+  const book = { patient_id: "p1", date: "2027-01-05", time: "09:00" };
+  const withBranch = async (branchId: string) => {
+    const id = await appt(await patient(), instant("2027-01-06", "09:00"));
+    await sql("update appointments set branch_id=$2 where id=$1", [id, branchId]);
+    return id;
+  };
+
+  it("sin sedes: el contexto no las menciona y agenda como siempre", async () => {
+    await patient();
+    const t = setup([use("book_appointment", book)]);
+    await t.send("quiero cita mañana a las 9");
+    expect(t.bodies[0].system[1].text).not.toContain("Sedes activas");
+    expect(await rows()).toMatchObject([{ branch_id: null }]);
+    expect((await replies())[0]).not.toContain("📍");
+  });
+
+  it("una sola sede activa: se asigna sola y sale en el comprobante", async () => {
+    await patient();
+    await branch("s1", "Centro");
+    await branch("s9", "Vieja", { active: false });
+    const s = state();
+    await runTool(ctx(), s, "book_appointment", book);
+    expect(await rows()).toMatchObject([{ branch_id: "s1" }]);
+    expect(s.receipts[0]).toContain("📍 *Sede Centro*\nAv. Centro");
+  });
+
+  it("dos o más: van en el prompt y book_appointment exige elegir una activa del consultorio", async () => {
+    await patient();
+    await two();
+    await branch("s9", "Vieja", { active: false });
+    await sql("insert into clinics (id, name) values ('c2','Ajeno') on conflict do nothing");
+    await branch("ajena", "Ajena", { clinic: "c2" });
+    const t = setup([use("book_appointment", book), (b) => {
+      expect(lastResult(b)).toMatchObject({ is_error: true });
+      expect(lastResult(b).content).toContain("falta_sede");
+      return say("¿En cuál sede prefiere atenderse?");
+    }]);
+    await t.send("quiero cita mañana a las 9");
+    expect(t.bodies[0].system[1].text).toContain('Sedes activas: [{"id":"s1","name":"Centro","address":"Av. Centro"},{"id":"s2"');
+    expect(t.bodies[0].system[1].text).not.toContain("Vieja");
+    expect(await rows()).toEqual([]);
+    for (const id of ["s9", "ajena"]) await expect(runTool(ctx(), state(), "book_appointment", { ...book, branch_id: id })).rejects.toThrow("sede_no_valida");
+    const s = state();
+    await runTool(ctx(), s, "book_appointment", { ...book, branch_id: "s2" });
+    expect(await rows()).toMatchObject([{ branch_id: "s2" }]);
+    expect(s.receipts[0]).toContain("*Sede Este*");
+    expect(await runTool(ctx(), state(), "get_patient_context", {})).toMatchObject({
+      patients: [{ appointments: [{ branch_name: "Este", branch_address: "Av. Este" }] }],
+    });
+  });
+
+  it("reschedule_appointment conserva la sede o la cambia, incluso sin cambiar la hora", async () => {
+    await two();
+    const id = await withBranch("s2");
+    const s = state();
+    await runTool(ctx(), s, "reschedule_appointment", { appointment_id: id, date: "2027-01-07", time: "10:00" });
+    expect(await rows()).toMatchObject([{ branch_id: "s2" }]);
+    expect(s.receipts[0]).toContain("*Sede Este*");
+    await expect(runTool(ctx(), state(), "reschedule_appointment", { appointment_id: id, date: "2027-01-07", time: "10:00", branch_id: "s2" })).rejects.toThrow("mismo_horario");
+    const changed = state();
+    await runTool(ctx(), changed, "reschedule_appointment", { appointment_id: id, date: "2027-01-07", time: "10:00", branch_id: "s1" });
+    expect(await rows()).toMatchObject([{ branch_id: "s1" }]);
+    expect(changed.receipts[0]).toContain("*Sede Centro*");
+  });
+
+  it("el recordatorio y el comprobante en cola llevan la sede de la cita", async () => {
+    await two();
+    const id = await withBranch("s2");
+    for (const kind of ["r24", "booking_confirmed"]) {
+      await sql("delete from wa_outbound");
+      await sql(`insert into wa_outbound (id, clinic_id, appointment_id, patient_id, kind, to_phone, appt_starts_at, template, transport, payload, next_attempt_at)
+        select $1, clinic_id, id, patient_id, $2, $3, starts_at, 't', 'baileys', jsonb_build_object('startsAt', starts_at), $5::timestamptz from appointments where id=$4`,
+        [randomUUID(), kind, ANA, id, NOW.toISOString()]);
+      if (kind === "booking_confirmed") await sql("update appointments set status='Confirmada' where id=$1", [id]);
+      const job = await store.claimNext("c1", NOW);
+      expect(buildText(job!, NOW), kind).toContain("📍 *Sede Este*\nAv. Este");
+    }
   });
 });

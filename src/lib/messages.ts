@@ -45,6 +45,8 @@ export type MessageData = {
   startsAt: Date;
   confirmed?: boolean;
   slots?: Date[];
+  /** Sede de la cita, si tiene una asignada. */
+  branch?: { name: string; address: string };
 };
 
 function when(date: Date, now: Date): string {
@@ -71,20 +73,25 @@ function compose(kind: ReminderKind, data: MessageData, now: Date): string {
   const cita = data.about ? `la cita de ${fullName(data.about)}${data.doc ? ` (Doc. ${data.doc})` : ""}` : "su cita";
   const at = `*${when(data.startsAt, now)}* a las *${formatTime(data.startsAt)}*`;
   const bye = farewell(data.clinic);
+  const sede = data.branch?.name.replace(/\*/g, "").trim();
+  const place = sede ? `\n📍 *${/^sede\b/i.test(sede) ? sede : `Sede ${sede}`}*` : "";
+  // Con sede manda su dirección; sin sede, la del consultorio como siempre.
+  const address = (sede && data.branch?.address) || data.address;
+  const placed = place + (sede && data.branch?.address ? `\nDirección: ${data.branch.address.replace(/\.+$/, "")}.` : "");
   if (kind === "24h") {
     const ask = data.confirmed ? "" : "¿Nos confirma la asistencia? ";
-    return paragraphs(hello, `Le recordamos ${cita} en ${data.clinic}:\n📅 ${at}`, `${ask}Si no es posible asistir, le agradecemos avisarnos para ofrecer otro horario.`, `¡Le esperamos!\n${bye}`);
+    return paragraphs(hello, `Le recordamos ${cita} en ${data.clinic}:\n📅 ${at}${placed}`, `${ask}Si no es posible asistir, le agradecemos avisarnos para ofrecer otro horario.`, `¡Le esperamos!\n${bye}`);
   }
   if (kind === "2h") {
     return paragraphs(
       hello,
-      `Le recordamos ${cita} en ${data.clinic}:\n📅 ${at}${data.address ? `\nDirección: ${data.address.replace(/\.+$/, "")}.` : ""}`,
+      `Le recordamos ${cita} en ${data.clinic}:\n📅 ${at}${place}${address ? `\nDirección: ${address.replace(/\.+$/, "")}.` : ""}`,
       "Responda *SÍ* para confirmar, *NO* si no es posible asistir, o *ESTOY EN CAMINO*.",
       `¡Le esperamos!\n${bye}`,
     );
   }
   if (kind === "nueva_fecha") {
-    return paragraphs(hello, `Le informamos que ${cita} en ${data.clinic} quedó para:\n📅 ${at}`, "Si ese horario no le resulta conveniente, por favor avísenos.", bye);
+    return paragraphs(hello, `Le informamos que ${cita} en ${data.clinic} quedó para:\n📅 ${at}${placed}`, "Si ese horario no le resulta conveniente, por favor avísenos.", bye);
   }
   const options = (data.slots ?? []).map((slot) => `• *${formatDay(dateKey(slot))}, ${formatTime(slot)}*`);
   return paragraphs(

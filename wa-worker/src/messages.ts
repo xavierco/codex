@@ -13,8 +13,9 @@ export type ReminderKind = "r24" | "r2" | "cancel" | "ack_confirm" | "ack_cancel
 export type GestionPayload = { gestion?: boolean; greet?: boolean; shared?: boolean; later?: string; already?: boolean };
 export type MessageVars = Omit<GestionPayload, "later"> & {
   name: string; about?: string; doc?: string; clinic: string; startsAt: Date; now?: Date; offer?: OfferVars;
-  sex?: string | null; confirmed?: boolean; later?: Date;
+  sex?: string | null; confirmed?: boolean; later?: Date; branch?: BranchLine;
 };
+export type BranchLine = { name: string; address?: string | null };
 /** Lista de horarios de la Fase 3. `requestedDate`: AAAA-MM-DD que pidió el paciente. */
 export type OfferVars = { context: OfferContext; requestedDate?: string | null; slots: { idx: number; starts_at: string }[] };
 
@@ -34,7 +35,17 @@ const time12 = (at: Date) => fmtTime.format(at).replace(/\s+/g, " ");
 /** Día con mayúscula inicial, para líneas que empiezan por la fecha. */
 const dayTitle = (at: Date) => fmtDay.format(at).replace(/^./, (c) => c.toUpperCase());
 /** Ficha de la cita. `doc` (ya enmascarado) solo se pasa en comprobantes; sin él no queda línea vacía. */
-export const card = (at: Date, doc?: string) => [`🗓️ *${dayTitle(at)}*`, `🕐 *${time12(at)}*`, doc ? `🪪 Doc. ${doc}` : ""].filter(Boolean).join("\n");
+export const card = (at: Date, doc?: string, branch?: BranchLine) => [`🗓️ *${dayTitle(at)}*`, `🕐 *${time12(at)}*`, branchLine(branch), doc ? `🪪 Doc. ${doc}` : ""].filter(Boolean).join("\n");
+/** «📍 *Sede Centro*» y su dirección; vacío si la cita no tiene sede. */
+export function branchLine(branch?: BranchLine): string {
+  const title = branchTitle(branch?.name);
+  return title ? [`📍 ${title}`, branch?.address?.trim()].filter(Boolean).join("\n") : "";
+}
+/** «*Sede Centro*»; vacío sin nombre. */
+export function branchTitle(raw?: string): string {
+  const name = raw?.replace(/\*/g, "").trim();
+  return name ? `*${/^sede\b/i.test(name) ? name : `Sede ${name}`}*` : "";
+}
 export const slotList = (slots: { idx: number; starts_at: string }[]) =>
   slots.map((s) => `*${s.idx}* ${dayTitle(new Date(s.starts_at))} · ${time12(new Date(s.starts_at))}`).join("\n");
 
@@ -68,7 +79,7 @@ function compose(kind: ReminderKind, v: MessageVars, now: Date): string {
   const block = (...parts: string[]) => parts.filter(Boolean).join("\n\n");
   // Comprobante: el único lugar (junto a la reserva nueva) donde va el documento.
   const receipt = (opening: string, state: string) =>
-    block(`${opening} ${YourAppt} ha quedado *${state}*.`, card(v.startsAt, v.doc), more, "Será un placer atenderle.", seeYou);
+    block(`${opening} ${YourAppt} ha quedado *${state}*.`, card(v.startsAt, v.doc, v.branch), more, "Será un placer atenderle.", seeYou);
 
   switch (kind) {
     case "ack_reschedule_offer": {
@@ -87,7 +98,7 @@ function compose(kind: ReminderKind, v: MessageVars, now: Date): string {
     case "ack_reschedule_done":
       return receipt(`¡Excelente${who}!`, "reprogramada");
     case "ack_reschedule_keep":
-      return block(`Perfecto${who}. ${YourAppt} se mantiene sin cambios.`, card(v.startsAt), seeYou);
+      return block(`Perfecto${who}. ${YourAppt} se mantiene sin cambios.`, card(v.startsAt, undefined, v.branch), seeYou);
     case "ack_thanks":
       return block(`¡Con mucho gusto${name ? `, ${name}` : ""}! Ha sido un placer atenderle. Que tenga ${WISH[moment(now)]}.`, bye);
     case "ack_confirm":
@@ -95,7 +106,7 @@ function compose(kind: ReminderKind, v: MessageVars, now: Date): string {
     case "ack_cancel":
       return block(`Entendido${who}. ${YourAppt} del ${day} a las ${time} quedó *cancelada*, según su solicitud.`, `Que tenga ${WISH[moment(now)]}.\n${bye}`);
     case "ask_cancel":
-      return block(hello, `Para evitar errores${who}, ¿nos confirma que desea *cancelar* ${yourAppt}?`, card(v.startsAt), more, "*1* Cancelar\n*2* Mantener mi cita\n*3* Reprogramar", bye);
+      return block(hello, `Para evitar errores${who}, ¿nos confirma que desea *cancelar* ${yourAppt}?`, card(v.startsAt, undefined, v.branch), more, "*1* Cancelar\n*2* Mantener mi cita\n*3* Reprogramar", bye);
     case "ack_query": {
       const intro = v.already
         ? `Con mucho gusto. ${YourAppt} ya se encuentra *confirmada*:`
@@ -103,13 +114,13 @@ function compose(kind: ReminderKind, v: MessageVars, now: Date): string {
       const next = v.confirmed
         ? "Si necesita cambiarla, puede escribirnos *reprogramar* o *cancelar*."
         : "Si lo desea, responda con una opción:\n*1* Confirmar\n*2* Reprogramar\n*3* Cancelar";
-      return block(hello, intro, `${card(v.startsAt)}\nEstado: *${v.confirmed ? "Confirmada" : "Programada"}*`, more, next, v.confirmed ? seeYou : bye);
+      return block(hello, intro, `${card(v.startsAt, undefined, v.branch)}\nEstado: *${v.confirmed ? "Confirmada" : "Programada"}*`, more, next, v.confirmed ? seeYou : bye);
     }
     case "cancel":
       return block(salute, `Le informamos que ${yourAppt} del ${day} a las ${time} quedó *cancelada*.\nSi desea acordar una nueva fecha, con gusto le atendemos por este medio.`, bye, baja);
     case "r2":
-      return block(warm, `Le recordamos ${yourAppt} de *hoy*:`, `🕐 ${time}`, options, seeYou, baja);
+      return block(warm, `Le recordamos ${yourAppt} de *hoy*:`, [`🕐 ${time}`, branchLine(v.branch)].filter(Boolean).join("\n"), options, seeYou, baja);
     case "r24":
-      return block(warm, `Le recordamos ${yourAppt}:`, card(v.startsAt), options, seeYou, baja);
+      return block(warm, `Le recordamos ${yourAppt}:`, card(v.startsAt, undefined, v.branch), options, seeYou, baja);
   }
 }

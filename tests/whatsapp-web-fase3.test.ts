@@ -104,7 +104,7 @@ describe("2 → elegir → cita movida", () => {
   it("ofrece horarios sin tocar la cita y al elegir la mueve, confirma y acusa recibo", async () => {
     await bridge(clinicA);
     const r = await offered();
-    expect(r.message).toContain("reprogramar su cita");
+    expect(r.message).toContain("*reprogramar* su cita");
     expect(r.message).toContain("*1* ");
     expect(r.offer.slots.length).toBeGreaterThanOrEqual(3);
     expect(await cita(r.a)).toMatchObject({ status: "Pendiente", start: r.start.toISOString() });
@@ -116,7 +116,7 @@ describe("2 → elegir → cita movida", () => {
     expect((await offers())[0].status).toBe("completed");
     expect((await rows()).every((x) => !x.needs_review)).toBe(true);
     expect(await lastRow()).toMatchObject({ intent: "reschedule_pick", action: "moved_wa" });
-    expect(await text()).toContain("ha quedado reprogramada");
+    expect(await text()).toContain("ha quedado *reprogramada*");
   });
   it("respeta la duración real de la cita", async () => {
     await bridge(clinicA);
@@ -217,7 +217,7 @@ describe("con oferta abierta", () => {
     await sql("update wa_reschedule_offers set expires_at = now() - interval '1 minute'");
     await say(r.phone, "2");
     expect((await offers()).map((o) => o.status)).toEqual(["superseded", "open"]);
-    expect(await text()).toContain("reprogramar su cita");
+    expect(await text()).toContain("*reprogramar* su cita");
   });
   it("chat de recepción: se retiene", async () => {
     await bridge(clinicA);

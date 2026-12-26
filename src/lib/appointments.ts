@@ -1,3 +1,4 @@
+import { branchFor } from "./branches";
 import { audit, newId, User, UserError } from "./core";
 import { Query, sql, transaction } from "./db";
 import { doctorDe } from "./doctors";
@@ -19,15 +20,20 @@ export type Appointment = {
   status: Status;
   /** Vacío = el dueño. */
   doctor_id: string | null;
+  branch_id: string | null;
+  branch_name: string | null;
+  branch_address: string | null;
 };
 
 const SELECT = `select a.id, a.patient_id, p.full_name as patient_name, coalesce(p.phone, p.guardian_phone) as phone, p.provisional,
-  a.starts_at, a.ends_at, a.reason, a.status, a.doctor_id
-  from appointments a join patients p on p.id = a.patient_id`;
+  a.starts_at, a.ends_at, a.reason, a.status, a.doctor_id,
+  a.branch_id, b.name as branch_name, b.address as branch_address
+  from appointments a join patients p on p.id = a.patient_id
+  left join clinic_branches b on b.id = a.branch_id and b.clinic_id = a.clinic_id`;
 
 /** doctorId sin definir = el formulario no preguntó. */
 export type Slot = {
-  date: string; time: string; minutes: number; reason: string; doctorId?: string;
+  date: string; time: string; minutes: number; reason: string; doctorId?: string; branchId?: string;
   /** Día en que ya se confirmó que el paciente tendrá otra cita. */
   otraEseDia?: string;
 };
@@ -58,15 +64,16 @@ export async function assertFree(query: Query, user: User, start: Date, end: Dat
   }
 }
 
-async function insertAppointment(query: Query, user: User, patientId: string, slot: Slot, rescheduledFrom: string | null, actual: string | null = null) {
+async function insertAppointment(query: Query, user: User, patientId: string, slot: Slot, rescheduledFrom: string | null, actual: string | null = null, sede?: string | null) {
   const { start, end, reason } = parseSlot(slot);
   const doctorId = await doctorDe(query, user, slot.doctorId, actual);
   await assertFree(query, user, start, end, "", doctorId);
+  const branchId = await branchFor(query, user, slot.branchId, sede);
   const id = newId("cita");
   await query(
-    `insert into appointments (id, clinic_id, patient_id, starts_at, ends_at, reason, rescheduled_from, created_by, doctor_id)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-    [id, user.clinicId, patientId, start.toISOString(), end.toISOString(), reason, rescheduledFrom, user.id, doctorId],
+    `insert into appointments (id, clinic_id, patient_id, starts_at, ends_at, reason, rescheduled_from, created_by, doctor_id, branch_id)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    [id, user.clinicId, patientId, start.toISOString(), end.toISOString(), reason, rescheduledFrom, user.id, doctorId, branchId],
   );
   await audit(query, user, "cita_creada", "appointment", id);
   return id;
@@ -111,10 +118,10 @@ export function createAppointment(user: User, who: { patientId?: string; newPati
   });
 }
 
-type Row = { patient_id: string; status: Status; starts_at: Date; ends_at: Date; doctor_id: string | null };
+type Row = { patient_id: string; status: Status; starts_at: Date; ends_at: Date; doctor_id: string | null; branch_id: string | null };
 
 async function findOwn(query: Query, user: User, id: string): Promise<Row> {
-  const rows = await query<Row>("select patient_id, status, starts_at, ends_at, doctor_id from appointments where id=$1 and clinic_id=$2", [id, user.clinicId]);
+  const rows = await query<Row>("select patient_id, status, starts_at, ends_at, doctor_id, branch_id from appointments where id=$1 and clinic_id=$2", [id, user.clinicId]);
   if (!rows.length) throw new UserError("Cita no encontrada.");
   return rows[0];
 }
@@ -166,7 +173,7 @@ export async function rescheduleIn(query: Query, user: User, id: string, slot: S
   if (current.status === "Pendiente" || current.status === "Confirmada") {
     await query("update appointments set status='Reprogramada', updated_at=now() where id=$1", [id]);
   }
-  const nueva = await insertAppointment(query, user, current.patient_id, slot, id, current.doctor_id);
+  const nueva = await insertAppointment(query, user, current.patient_id, slot, id, current.doctor_id, current.branch_id);
   await query("update referrals set appointment_id=$2 where appointment_id=$1", [id, nueva]);
   return nueva;
 }
@@ -182,12 +189,12 @@ export function cruces<T extends Rato>(citas: T[]): Map<string, T> {
   }));
 }
 
-export async function appointmentsOn(user: User, day: string): Promise<Appointment[]> {
+export async function appointmentsOn(user: User, day: string, branchId?: string): Promise<Appointment[]> {
   const from = caracasInstant(day, "00:00");
   const to = caracasInstant(addDays(day, 1), "00:00");
   if (!from || !to) return [];
-  return sql<Appointment>(`${SELECT} where a.clinic_id=$1 and a.starts_at >= $2 and a.starts_at < $3 order by a.starts_at`, [
-    user.clinicId, from.toISOString(), to.toISOString(),
+  return sql<Appointment>(`${SELECT} where a.clinic_id=$1 and a.starts_at >= $2 and a.starts_at < $3 and ($4::text is null or a.branch_id=$4) order by a.starts_at`, [
+    user.clinicId, from.toISOString(), to.toISOString(), branchId ?? null,
   ]);
 }
 

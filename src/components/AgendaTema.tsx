@@ -32,6 +32,9 @@ type Props = {
   filtros: Medico[];
   medicoDe: (id: string | null) => Medico | undefined;
   citas: Appointment[];
+  /** Con menos de dos sedes activas va vacía. */
+  sedes: { id: string; name: string }[];
+  sede?: string;
   next?: Appointment;
   cruzadas: Map<string, Pick<Appointment, "starts_at">>;
   recordar: Map<string, { visit: Visit; data: MessageData }>;
@@ -63,7 +66,9 @@ export default function AgendaTema(p: Props) {
   const hola = `${saludo(now)}, ${shortName(user.fullName)}`;
   const conClinica = tema === "celeste" || tema === "vivo" || tema === "menta";
   const titulo = !hoy ? formatDay(day) : tema === "black" ? "Agenda" : conClinica ? user.clinicName : hola;
-  const q = p.medico ? `&medico=${p.medico}` : "";
+  const qSede = p.sede ? `&branch_id=${p.sede}` : "";
+  const qMedico = p.medico ? `&medico=${p.medico}` : "";
+  const q = qMedico + qSede;
   const porAtender = citas.filter((a) => POR_ATENDER.includes(a.status));
   const otras = citas.filter((a) => !POR_ATENDER.includes(a.status));
   const cuenta = (s: Status) => citas.filter((a) => a.status === s).length;
@@ -74,6 +79,7 @@ export default function AgendaTema(p: Props) {
     <li key={a.id} className={a.id === next?.id ? "sig" : undefined} data-medico={medicoDe(a.doctor_id)?.color}>
       <AppointmentCard
         fila
+        conSede={p.sedes.length > 0}
         appointment={a}
         cruce={p.cruzadas.get(a.id)}
         role={user.role}
@@ -107,11 +113,19 @@ export default function AgendaTema(p: Props) {
         </div>
         {p.filtros.length > 0 && (
           <nav className="at-filtro" aria-label="Filtrar por médico">
-            <Link className={p.filtro ? undefined : "on"} href={`/?dia=${day}&medico=todos`}>Todos</Link>
+            <Link className={p.filtro ? undefined : "on"} href={`/?dia=${day}&medico=todos${qSede}`}>Todos</Link>
             {p.filtros.map((m) => (
-              <Link key={m.id} className={p.filtro === (m.id || "dueno") ? "on" : undefined} href={`/?dia=${day}&medico=${m.id || "dueno"}`}>
+              <Link key={m.id} className={p.filtro === (m.id || "dueno") ? "on" : undefined} href={`/?dia=${day}&medico=${m.id || "dueno"}${qSede}`}>
                 <span className="punto" data-medico={m.color} />{m.nombre}
               </Link>
+            ))}
+          </nav>
+        )}
+        {p.sedes.length > 0 && (
+          <nav className="at-filtro" aria-label="Filtrar por sede">
+            <Link className={p.sede ? undefined : "on"} href={`/?dia=${day}${qMedico}`}>Todas las sedes</Link>
+            {p.sedes.map((b) => (
+              <Link key={b.id} className={p.sede === b.id ? "on" : undefined} href={`/?dia=${day}${qMedico}&branch_id=${b.id}`}>{b.name}</Link>
             ))}
           </nav>
         )}
@@ -119,7 +133,7 @@ export default function AgendaTema(p: Props) {
         <span className="at-yo" title={user.fullName}><Avatar name={user.fullName} /></span>
       </header>
 
-      <div className="at-semana"><WeekStrip selected={day} today={today} busy={p.busy} medico={p.medico} /></div>
+      <div className="at-semana"><WeekStrip selected={day} today={today} busy={p.busy} medico={p.medico} sede={p.sede} /></div>
 
       <div className="at-rejilla">
         <div className="at-principal">

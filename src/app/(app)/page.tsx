@@ -10,6 +10,7 @@ import Icon, { IconName } from "@/components/Icon";
 import WeekStrip, { weekStart } from "@/components/WeekStrip";
 import { markReviewedAction } from "@/app/actions";
 import { appointmentsOn, busyDays, cruces } from "@/lib/appointments";
+import { activeBranches } from "@/lib/branches";
 import { MISSED_CALLS } from "@/lib/features";
 import { atendio, hayVarios, medicos } from "@/lib/doctors";
 import { openCalls } from "@/lib/followup";
@@ -73,9 +74,9 @@ const SHORTCUTS: { href: Clave; label: string; icon: IconName; tono: string }[] 
   { href: "/pacientes/nuevo", label: "Paciente nuevo", icon: "userPlus", tono: "azul" },
 ];
 
-export default async function AgendaPage({ searchParams }: { searchParams: Promise<{ dia?: string; medico?: string }> }) {
+export default async function AgendaPage({ searchParams }: { searchParams: Promise<{ dia?: string; medico?: string; branch_id?: string }> }) {
   const user = await requirePermiso("/");
-  const { dia, medico } = await searchParams;
+  const { dia, medico, branch_id } = await searchParams;
   const today = dateKey();
   const day = dia && isDateKey(dia) ? dia : today;
   const todos = await medicos(user);
@@ -86,7 +87,10 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
   // La agenda de un médico Asistencial abre en lo suyo; «Todos» la muestra entera.
   const pedido = medico ?? (user.role === "asistencial" && user.doctorId ? user.doctorId : undefined);
   const filtro = filtros.some((m) => clave(m.id) === pedido) ? pedido : undefined;
-  const appointments = filtro ? delDia.filter((a) => clave(a.doctor_id) === filtro) : delDia;
+  const activas = await activeBranches(user);
+  const sedes = activas.length >= 2 ? activas : [];
+  const sede = sedes.find((b) => b.id === branch_id)?.id;
+  const appointments = delDia.filter((a) => (!filtro || clave(a.doctor_id) === filtro) && (!sede || a.branch_id === sede));
   // Sobre todo el día: el filtro por médico no debe esconder el cruce.
   const cruzadas = cruces(delDia);
   const porAgendar = (await referrals(user)).filter((r) => r.status === "pendiente").length;
@@ -133,6 +137,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
       <AgendaTema
         tema={tema} user={user} day={day} today={today} now={now}
         medico={medico ?? filtro} filtro={filtro} filtros={filtros} medicoDe={medicoDe}
+        sedes={sedes} sede={sede}
         citas={appointments} next={next} cruzadas={cruzadas} recordar={recordar} busy={busy}
         accesos={SHORTCUTS.filter((s) => puede(user, s.href))} porHacer={porHacer}
         avisos={avisos} revisar={revisar}
@@ -150,14 +155,21 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
         </div>
         <Link className="button primary" href={`/citas/nueva?dia=${day}`}><Icon name="plus" size={18} /> Nueva cita</Link>
       </div>
-      <WeekStrip selected={day} today={today} busy={busy} medico={medico ?? filtro} />
+      <WeekStrip selected={day} today={today} busy={busy} medico={medico ?? filtro} sede={sede} />
       {filtros.length > 0 && (
         <nav className="actions" aria-label="Filtrar por médico">
-          <Link className={filtro ? "button chip" : "button chip selected"} href={`/?dia=${day}&medico=todos`}>Todos</Link>
+          <Link className={filtro ? "button chip" : "button chip selected"} href={`/?dia=${day}&medico=todos${sede ? `&branch_id=${sede}` : ""}`}>Todos</Link>
           {filtros.map((m) => (
-            <Link key={m.id} className={filtro === clave(m.id) ? "button chip selected" : "button chip"} href={`/?dia=${day}&medico=${clave(m.id)}`}>
+            <Link key={m.id} className={filtro === clave(m.id) ? "button chip selected" : "button chip"} href={`/?dia=${day}&medico=${clave(m.id)}${sede ? `&branch_id=${sede}` : ""}`}>
               <span className="punto" data-medico={m.color} />{m.nombre}
             </Link>
+          ))}
+        </nav>
+      )}
+      {sedes.length > 0 && (
+        <nav className="actions" aria-label="Filtrar por sede">
+          {[{ id: "", name: "Todas las sedes" }, ...sedes].map((b) => (
+            <Link key={b.id} className={(sede ?? "") === b.id ? "button chip selected" : "button chip"} href={`/?dia=${day}${medico ? `&medico=${medico}` : ""}${b.id ? `&branch_id=${b.id}` : ""}`}>{b.name}</Link>
           ))}
         </nav>
       )}
@@ -208,6 +220,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
         {appointments.map((a) => (
           <AppointmentCard
             key={a.id}
+            conSede={sedes.length > 0}
             appointment={a}
             cruce={cruzadas.get(a.id)}
             role={user.role}

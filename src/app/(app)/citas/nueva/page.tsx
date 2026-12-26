@@ -2,6 +2,7 @@ import Link from "next/link";
 import { createAppointmentAction } from "@/app/actions";
 import ActionForm from "@/components/ActionForm";
 import SlotFields from "@/components/SlotFields";
+import { listBranches } from "@/lib/branches";
 import { elegibles, medicos } from "@/lib/doctors";
 import { getCall } from "@/lib/followup";
 import { formatPhone, getPatient, searchPatients } from "@/lib/patients";
@@ -18,6 +19,7 @@ export default async function NewAppointmentPage({ searchParams }: { searchParam
   const patient = paciente ? await getPatient(user, paciente) : null;
   const matches = !patient && q ? await searchPatients(user, q) : [];
   const equipo = await medicos(user);
+  const sedes = await listBranches(user);
   // Desde una remisión pendiente: ya van el médico y el motivo.
   const referral = remision && patient ? await referralById(user, remision) : null;
   const pendiente = referral?.status === "pendiente" && referral.patient_id === patient?.id ? referral : null;
@@ -30,7 +32,7 @@ export default async function NewAppointmentPage({ searchParams }: { searchParam
         <ActionForm action={createAppointmentAction} submit="Agendar">
           <input type="hidden" name="patient_id" value={patient.id} />
           {pendiente && <input type="hidden" name="referral_id" value={pendiente.id} />}
-          <SlotFields date={day} medicos={elegibles(equipo, pendiente?.to_doctor_id ?? null)} medico={pendiente ? pendiente.to_doctor_id : user.doctorId} reason={pendiente?.reason} />
+          <SlotFields sedes={sedes} date={day} medicos={elegibles(equipo, pendiente?.to_doctor_id ?? null)} medico={pendiente ? pendiente.to_doctor_id : user.doctorId} reason={pendiente?.reason} />
         </ActionForm>
       </div>
     );
@@ -60,7 +62,7 @@ export default async function NewAppointmentPage({ searchParams }: { searchParam
           <label>Nombre y apellido <input name="full_name" defaultValue={call?.name} required autoComplete="off" /></label>
           <label>Teléfono <input name="phone" type="tel" placeholder="0414-1234567" defaultValue={formatPhone(call?.phone ?? null)} /></label>
           <label className="check"><input type="checkbox" name="whatsapp_opt_in" /> Acepta recibir mensajes por WhatsApp sobre sus citas</label>
-          <SlotFields date={day} medicos={elegibles(equipo)} medico={user.doctorId} />
+          <SlotFields sedes={sedes} date={day} medicos={elegibles(equipo)} medico={user.doctorId} />
         </ActionForm>
       </section>
     </div>

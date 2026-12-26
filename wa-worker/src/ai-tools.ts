@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { addDays, dayKey, daySlots, instant, nearest, SEARCH_DAYS, type Agenda } from "./availability.js";
 import { agenda as bookingAgenda, createPatient, docExists, insertAppointment, offerWaitlist } from "./booking-flow.js";
 import { renderBooking } from "./booking-messages.js";
+import { listActiveBranches, type Branch } from "./branches.js";
 import { parseDocument, parseName } from "./booking.js";
 import { normalizeText } from "./parser.js";
 import { fullName, maskDocument } from "./mask.js";
@@ -25,6 +26,7 @@ const tool = (name: string, description: string, properties: Record<string, unkn
 const APPT_ID = text("appointment_id devuelto por get_patient_context");
 const DATE = text("Fecha AAAA-MM-DD (hora de Caracas)");
 const TIME = text("Hora HH:MM de 24 h, tal como la devolvió check_available_slots");
+const BRANCH_ID = text("branch_id de la sede elegida, de la lista «Sedes activas»");
 
 export const TOOLS = [
   tool("get_patient_context", "Pacientes registrados con este número de teléfono y sus próximas citas (Pendiente o Confirmada)."),
@@ -35,9 +37,9 @@ export const TOOLS = [
   tool("confirm_appointment", "Confirma la asistencia a una cita pendiente.", { appointment_id: APPT_ID }, ["appointment_id"]),
   tool("book_appointment", "Agenda una cita nueva. Con paciente registrado use patient_id; si el número no está registrado, pida antes nombre y apellido, cédula o pasaporte, y si autoriza recordatorios.",
     { date: DATE, time: TIME, patient_id: text("patient_id de get_patient_context"), full_name: text("Nombre y apellido (paciente nuevo)"),
-      document: text("Cédula o pasaporte (paciente nuevo), p. ej. V-12345678"), consent_reminders: { type: "boolean", description: "El paciente nuevo autorizó recordatorios por WhatsApp" } },
+      document: text("Cédula o pasaporte (paciente nuevo), p. ej. V-12345678"), consent_reminders: { type: "boolean", description: "El paciente nuevo autorizó recordatorios por WhatsApp" }, branch_id: BRANCH_ID },
     ["date", "time"]),
-  tool("reschedule_appointment", "Mueve una cita existente a un horario libre que el paciente eligió.", { appointment_id: APPT_ID, date: DATE, time: TIME }, ["appointment_id", "date", "time"]),
+  tool("reschedule_appointment", "Mueve una cita existente a un horario libre que el paciente eligió.", { appointment_id: APPT_ID, date: DATE, time: TIME, branch_id: BRANCH_ID }, ["appointment_id", "date", "time"]),
   tool("cancel_appointment", "Cancela una cita. Solo después de que usted preguntó si desea cancelarla y el paciente respondió que sí.",
     { appointment_id: APPT_ID, confirmed_by_patient: { type: "boolean" } }, ["appointment_id", "confirmed_by_patient"]),
   tool("join_waitlist", "Anota en la lista de espera de un día sin horarios libres.", { date: DATE, patient_id: text("patient_id (opcional)") }, ["date"]),
@@ -63,7 +65,7 @@ export type TurnState = {
 };
 
 type Patient = { id: string; full_name: string; sex: string | null; id_type: string | null; id_number: string | null; guardian_name: string | null; phone: string | null };
-type Upcoming = { id: string; patient_id: string; status: string; starts_at: Date };
+type Upcoming = { id: string; patient_id: string; status: string; starts_at: Date; branch_id: string | null; branch_name: string | null; branch_address: string | null };
 type Input = Record<string, unknown>;
 /** Error que se le devuelve al modelo para que corrija. */
 export class ToolError extends Error {}
@@ -72,7 +74,9 @@ const patients = (c: Ctx) => c.q<Patient>(
   `select p.id, p.full_name, p.sex, p.id_type, p.id_number, p.guardian_name, p.phone from patients p where p.clinic_id=$1 and ${PHONE_MATCH} order by p.full_name`,
   [c.clinicId, c.phone]);
 const upcoming = (c: Ctx) => c.q<Upcoming>(
-  `select a.id, a.patient_id, a.status, a.starts_at from appointments a join patients p on p.id=a.patient_id and p.clinic_id=a.clinic_id
+  `select a.id, a.patient_id, a.status, a.starts_at, a.branch_id, b.name as branch_name, b.address as branch_address
+   from appointments a join patients p on p.id=a.patient_id and p.clinic_id=a.clinic_id
+   left join clinic_branches b on b.id=a.branch_id and b.clinic_id=a.clinic_id
    where a.clinic_id=$1 and ${PHONE_MATCH} and a.status = any($3) and a.starts_at > $4::timestamptz order by a.starts_at, a.id`,
   [c.clinicId, c.phone, UPCOMING, c.now.toISOString()]);
 
@@ -146,8 +150,18 @@ async function who(c: Ctx, patient: Patient) {
     clinic: await clinicName(c),
   };
 }
-const receipt = async (c: Ctx, kind: ReminderKind, patient: Patient, startsAt: Date) =>
-  renderMessage(kind, { ...(await who(c, patient)), startsAt, now: c.now });
+const receipt = async (c: Ctx, kind: ReminderKind, patient: Patient, startsAt: Date, branch?: { name: string; address: string }) =>
+  renderMessage(kind, { ...(await who(c, patient)), startsAt, now: c.now, branch });
+
+const branchOf = (a: Upcoming) => (a.branch_name ? { name: a.branch_name, address: a.branch_address ?? "" } : undefined);
+
+/** La sede que mandó el modelo, si es una activa de ESTE consultorio; undefined si no mandó ninguna. */
+function chosenBranch(active: Branch[], id: unknown): Branch | undefined {
+  if (id === undefined || id === null || id === "") return undefined;
+  const found = active.find((b) => b.id === id);
+  if (!found) throw new ToolError(`sede_no_valida: use un branch_id de esta lista: ${JSON.stringify(active)}`);
+  return found;
+}
 
 /** ¿Los datos que mandó el modelo hablan de este paciente y no de otra persona? */
 function samePerson(patient: Patient, input: Input): boolean {
@@ -170,7 +184,10 @@ export async function patientContext(c: Ctx) {
       return {
         patient_id: p.id, name: fullName(p.full_name), ...(toGuardian ? { writes_guardian: fullName(p.guardian_name) } : { sex: p.sex }),
         document: maskDocument(p.id_number, p.id_type),
-        appointments: appts.filter((a) => a.patient_id === p.id).map((a) => ({ appointment_id: a.id, status: a.status, ...slot(new Date(a.starts_at)) })),
+        appointments: appts.filter((a) => a.patient_id === p.id).map((a) => ({
+          appointment_id: a.id, status: a.status, ...slot(new Date(a.starts_at)),
+          ...(a.branch_name ? { branch_id: a.branch_id, branch_name: a.branch_name, branch_address: a.branch_address } : {}),
+        })),
       };
     }),
   };
@@ -201,7 +218,8 @@ export async function runTool(c: Ctx, state: TurnState, name: string, input: Inp
     case "get_clinic_info": {
       const [r] = await c.q<{ name: string; address: string | null; phone: string | null; knowledge: string | null }>(
         "select k.name, k.address, k.phone, w.ai_knowledge_base as knowledge from clinics k left join wa_sessions w on w.clinic_id=k.id where k.id=$1", [c.clinicId]);
-      return { name: r?.name, address: r?.address || null, phone: r?.phone || null, knowledge_base: r?.knowledge || "" };
+      const branches = await listActiveBranches(c.q, c.clinicId);
+      return { name: r?.name, address: r?.address || null, phone: r?.phone || null, knowledge_base: r?.knowledge || "", ...(branches.length ? { branches } : {}) };
     }
     case "check_available_slots": {
       const from = input.date_from === undefined ? null : day(c, input.date_from);
@@ -243,7 +261,7 @@ export async function runTool(c: Ctx, state: TurnState, name: string, input: Inp
         await c.q("update wa_inbound set needs_review=false where clinic_id=$1 and appointment_id=$2 and action='ask_cancel'", [c.clinicId, appt.id]);
       }
       state.appointmentId = appt.id;
-      state.receipts.push(await receipt(c, "ack_confirm", patient, startsAt));
+      state.receipts.push(await receipt(c, "ack_confirm", patient, startsAt, branchOf(appt)));
       return { ok: true };
     }
     case "book_appointment": {
@@ -265,6 +283,11 @@ export async function runTool(c: Ctx, state: TurnState, name: string, input: Inp
           draft = { draft_name: fullname, draft_doc: `${doc.type}-${doc.number}` };
         }
       }
+      const active = await listActiveBranches(c.q, c.clinicId);
+      const branch = chosenBranch(active, input.branch_id) ?? (active.length === 1 ? active[0] : undefined);
+      if (!branch && active.length > 1) {
+        throw new ToolError(`falta_sede: pregunte amablemente en qué sede prefiere atenderse y envíe su branch_id; sedes activas: ${JSON.stringify(active)}`);
+      }
       const a = await bookingAgenda(c, patient?.id ?? null, dayKey(at));
       assertFree(at, a);
       const startsAt = new Date(at).toISOString();
@@ -274,21 +297,34 @@ export async function runTool(c: Ctx, state: TurnState, name: string, input: Inp
         const [type, ...number] = draft.draft_doc.split("-");
         patient = { id: patientId ?? "", full_name: draft.draft_name, sex: null, id_type: type, id_number: number.join("-"), guardian_name: null, phone: c.phone };
       }
-      state.appointmentId = await insertAppointment(c, patientId, startsAt, new Date(at + a.minutes * 60_000).toISOString());
+      state.appointmentId = await insertAppointment(c, patientId, startsAt, new Date(at + a.minutes * 60_000).toISOString(), branch?.id ?? null);
       state.booked = true;
-      state.receipts.push(renderBooking("booking_confirmed", { ...(await who(c, patient!)), startsAt, now: c.now }));
+      state.receipts.push(renderBooking("booking_confirmed", { ...(await who(c, patient!)), startsAt, now: c.now, branch }));
       return { ok: true };
     }
     case "reschedule_appointment": {
       const at = start(c, input);
       const { appt, patient, startsAt } = await ownAppointment(c, input.appointment_id);
-      if (at === startsAt.getTime()) throw new ToolError("mismo_horario: la cita ya está en esa fecha y hora; ofrezca un horario distinto");
+      // Sin branch_id se conserva la sede de la cita; si no tenía y hay una sola activa, se le asigna.
+      const active = await listActiveBranches(c.q, c.clinicId);
+      const chosen = input.branch_id === appt.branch_id ? undefined : chosenBranch(active, input.branch_id);
+      const branch = chosen ?? (!appt.branch_id && active.length === 1 ? active[0] : undefined);
+      const sameTime = at === startsAt.getTime();
+      if (sameTime && !chosen) throw new ToolError("mismo_horario: la cita ya está en esa fecha y hora; ofrezca un horario distinto");
       const current = (await loadAppt(c, appt.id))!;
-      const a = await apptAgenda(c, current, horizon(c, dayKey(at)));
-      assertFree(at, a, startsAt.getTime());
-      if (!c.dry) await moveAppointment(c, current, new Date(at).toISOString(), new Date(at + a.minutes * 60_000).toISOString());
+      // Cambiar solo de sede no ocupa un horario nuevo.
+      let end = current.ends_at.getTime();
+      if (!sameTime) {
+        const a = await apptAgenda(c, current, horizon(c, dayKey(at)));
+        assertFree(at, a, startsAt.getTime());
+        end = at + a.minutes * 60_000;
+      }
+      if (!c.dry) {
+        await moveAppointment(c, current, new Date(at).toISOString(), new Date(end).toISOString());
+        if (branch) await c.q("update appointments set branch_id=$3 where id=$1 and clinic_id=$2", [appt.id, c.clinicId, branch.id]);
+      }
       state.appointmentId = appt.id;
-      state.receipts.push(await receipt(c, "ack_reschedule_done", patient, new Date(at)));
+      state.receipts.push(await receipt(c, "ack_reschedule_done", patient, new Date(at), branch ?? branchOf(appt)));
       return { ok: true };
     }
     case "cancel_appointment": {

@@ -18,8 +18,12 @@ export type BookingReply = {
   courtesy: boolean;
   /** Un sí corto («sí», «si quiero», «dale»): solo vale como pedido justo después de invitarle a agendar. */
   go: boolean;
+  /** Pide cambiar la sede de una cita que ya tiene. */
+  branchChange: boolean;
+  /** Mensaje normalizado, solo para reconocer el nombre de una sede. No se guarda. */
+  said: string;
 };
-export const NO_BOOKING: BookingReply = { request: false, salutes: false, date: null, wait: false, stop: false, consent: null, name: null, doc: null, courtesy: false, go: false };
+export const NO_BOOKING: BookingReply = { request: false, salutes: false, date: null, wait: false, stop: false, consent: null, name: null, doc: null, courtesy: false, go: false, branchChange: false, said: "" };
 
 const KIND = "(?:cita|consulta|turno)";
 const REQUEST = [
@@ -71,6 +75,10 @@ export function parseName(text: string): string | null {
   return words.map((w) => (flat ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : w)).join(" ");
 }
 
+const MOVE_BRANCH = /\b(?:cambi(?:ar|arla|arme|arlo|o|a|e|en|eme|enme)|mover|mueva|muevan|pasar|pasarla|pasarme|pasen)\b(?: \w+){0,5}? sede\b/;
+const asksBranchChange = (n: string) => !/\bno (?:(?:quiero|deseo|voy a) )?(?:cambi|mover|pasar)/.test(n)
+  && (MOVE_BRANCH.test(n) || (/\b(?:reprogram|reagend)\w*/.test(n) && /\botra sede\b/.test(n)));
+
 export function parseBooking(text: string, now: Date): BookingReply {
   const n = normalizeText(text);
   const request = isBookingRequest(text);
@@ -85,5 +93,7 @@ export function parseBooking(text: string, now: Date): BookingReply {
     doc: parseDocument(text),
     courtesy: isCourtesy(text),
     go: GO.test(n),
+    branchChange: !request && asksBranchChange(n),
+    said: n,
   };
 }

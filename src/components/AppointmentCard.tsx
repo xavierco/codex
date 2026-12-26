@@ -36,7 +36,7 @@ export function accionPrincipal(status: Status, posibles: Status[]): Status | un
   return posibles.includes("En sala") ? "En sala" : undefined;
 }
 
-type Cita = Pick<Appointment, "id" | "patient_id" | "patient_name" | "starts_at" | "ends_at" | "status" | "reason"> & { phone?: string | null; provisional?: boolean };
+type Cita = Pick<Appointment, "id" | "patient_id" | "patient_name" | "starts_at" | "ends_at" | "status" | "reason"> & { phone?: string | null; provisional?: boolean; branch_name?: string | null };
 
 type Props = {
   appointment: Cita; role: Role; started: boolean; medico?: Medico; cruce?: Pick<Appointment, "starts_at">;
@@ -46,9 +46,11 @@ type Props = {
   recordar?: { visit: Visit; data: MessageData };
   /** En los temas la cita es una fila: una acción a la vista y todo lo demás en «Más». */
   fila?: boolean;
+  /** Solo con dos o más sedes activas. */
+  conSede?: boolean;
 };
 
-export default function AppointmentCard({ appointment: a, role, started, medico, cruce, nota, recordar, fila }: Props) {
+export default function AppointmentCard({ appointment: a, role, started, medico, cruce, nota, recordar, fila, conSede }: Props) {
   const porLlegar = a.status === "Pendiente" || a.status === "Confirmada" || a.status === "En camino";
   const enSala = a.status === "En sala";
   const posibles = TRANSITIONS[a.status].filter((next) => next !== "No asistió" || started);
@@ -99,6 +101,7 @@ export default function AppointmentCard({ appointment: a, role, started, medico,
           : <p className="time"><Icon name="clock" size={16} /> {formatTime(new Date(a.starts_at))} – {formatTime(new Date(a.ends_at))}</p>}
         <div className="cab">
           <span className="badge">{a.status}</span>
+          {conSede && a.branch_name && <span className="badge sede">{a.branch_name}</span>}
           {hayMas && (
             <details className="mas">
               <summary>Más <span aria-hidden="true">⋯</span></summary>

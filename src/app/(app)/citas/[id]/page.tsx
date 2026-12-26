@@ -4,7 +4,8 @@ import { rescheduleAction } from "@/app/actions";
 import ActionForm from "@/components/ActionForm";
 import Reminder from "@/components/Reminder";
 import SlotFields from "@/components/SlotFields";
-import { appointmentsOn, cruces } from "@/lib/appointments";
+import { appointmentById, appointmentsOn, cruces } from "@/lib/appointments";
+import { listBranches } from "@/lib/branches";
 import { elegibles, medicos } from "@/lib/doctors";
 import { messageData, visitById } from "@/lib/reminders";
 import { freeSlots } from "@/lib/schedule";
@@ -40,11 +41,14 @@ export default async function ReschedulePage({ params, searchParams }: Props) {
   const allowed = RESCHEDULABLE.includes(visit.status);
   const slots = allowed ? await freeSlots(user, minutes, 6, new Date(), visit.doctor_id) : [];
   const todos = await medicos(user);
+  const sedes = await listBranches(user);
+  const actual = await appointmentById(user, visit.id);
+  const variasSedes = sedes.filter((b) => b.is_active).length >= 2;
 
   return (
     <div className="stack">
       <h1>Reprogramar cita</h1>
-      <p><strong>{visit.patient_name}</strong><br /><span className="muted">Actual: {formatDateTime(visit.starts_at)} · {visit.status}</span></p>
+      <p><strong>{visit.patient_name}</strong><br /><span className="muted">Actual: {formatDateTime(visit.starts_at)} · {visit.status}{variasSedes && actual?.branch_name ? ` · ${actual.branch_name}` : ""}</span></p>
       {!allowed && <p className="notice warn">Una cita «{visit.status}» no se puede reprogramar.</p>}
       {slots.length > 0 && (
         <section className="card stack">
@@ -68,7 +72,7 @@ export default async function ReschedulePage({ params, searchParams }: Props) {
       )}
       {allowed && (
         <ActionForm key={`${fecha}${hora}`} action={rescheduleAction.bind(null, visit.id)} submit="Guardar nuevo horario">
-          <SlotFields date={fecha ?? dateKey()} time={hora} reason={visit.reason} minutes={minutes} ignoreId={visit.id} medicos={elegibles(todos, visit.doctor_id)} medico={visit.doctor_id} />
+          <SlotFields date={fecha ?? dateKey()} time={hora} reason={visit.reason} minutes={minutes} ignoreId={visit.id} medicos={elegibles(todos, visit.doctor_id)} medico={visit.doctor_id} sedes={sedes} sede={actual?.branch_id} />
         </ActionForm>
       )}
     </div>

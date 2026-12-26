@@ -132,7 +132,7 @@ describe("identidad desde la base", () => {
     const [sent] = (await send()).sender.sent;
     expect(sent.text).toContain(guardian ? "¡Gracias por confirmar, *Rosa Prueba*!" : "¡Gracias por confirmar, *Ana Prueba*!");
     expect(sent.text).toContain("\n🪪 Doc. V-****0111\n");
-    if (guardian) expect(sent.text).toContain("La cita de *Ana Prueba* ha quedado confirmada");
+    if (guardian) expect(sent.text).toContain("La cita de *Ana Prueba* ha quedado *confirmada*");
     expect(sent.text).not.toContain("99000111");
   });
 });
@@ -361,7 +361,7 @@ describe("cancelación en dos pasos", () => {
     expect(sender.sent).toHaveLength(1);
     const day = new Intl.DateTimeFormat("es-VE", { timeZone: "America/Caracas", weekday: "long", day: "2-digit", month: "2-digit" }).format(r.start);
     const time = new Intl.DateTimeFormat("es-VE", { timeZone: "America/Caracas", hour: "numeric", minute: "2-digit", hour12: true }).format(r.start).replace(/\s+/g, " ");
-    expect(sender.sent[0].text).toMatch(new RegExp(`¿nos confirma que desea cancelar su cita\\?\\n\\n🗓️ \\*${day}\\*\\n🕐 \\*${time.replace(/\./g, "\\.")}\\*`, "i"));
+    expect(sender.sent[0].text).toMatch(new RegExp(`¿nos confirma que desea \\*cancelar\\* su cita\\?\\n\\n🗓️ \\*${day}\\*\\n🕐 \\*${time.replace(/\./g, "\\.")}\\*`, "i"));
     expect(sender.sent[0].text).toContain("*1* Cancelar\n*2* Mantener mi cita\n*3* Reprogramar");
 
     await say(phone, "CANCELAR");
