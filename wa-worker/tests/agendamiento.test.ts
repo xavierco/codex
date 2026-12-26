@@ -116,7 +116,7 @@ describe("paciente existente", () => {
     expect(offer).not.toMatch(/\*4\*|ESPERA|Doc\.|Saludos cordiales/);
     expect(await appts(id)).toHaveLength(0);
     const receipt = await talk(ANA, "1");
-    expect(receipt).toMatch(/^¡Excelente, \*Ana Prueba\*! Su cita ha quedado confirmada\.\n\n🗓️ \*Lunes, 04\/01\*\n🕐 \*[^\n]+\*\n🪪 Doc\. V-\*\*\*\*\d{4}\n\nSerá un placer atenderle\.\n\n¡Le esperamos!\n\*Consultorio Prueba\*$/);
+    expect(receipt).toMatch(/^¡Excelente, \*Ana Prueba\*! Su cita ha quedado \*confirmada\*\.\n\n🗓️ \*Lunes, 04\/01\*\n🕐 \*[^\n]+\*\n🪪 Doc\. V-\*\*\*\*\d{4}\n\nSerá un placer atenderle\.\n\n¡Le esperamos!\n\*Consultorio Prueba\*$/);
     expect(receipt).not.toMatch(/Buenos|Saludos cordiales/);
     expect(await appts(id)).toMatchObject([{ status: "Confirmada" }]);
     expect(await actions()).toEqual(["booking_offered", "booked_wa"]);
@@ -227,7 +227,7 @@ describe("paciente nuevo", () => {
     expect(offer).toContain("Martes, 05/01");
     expect(offer).not.toMatch(/Buenos|Doc\./);
     const receipt = await talk(NUEVO, "2");
-    expect(receipt).toMatch(/\*Pedro Ficticio\*! Su cita ha quedado confirmada[\s\S]*🪪 Doc\. V-\*\*\*\*5678/);
+    expect(receipt).toMatch(/\*Pedro Ficticio\*! Su cita ha quedado \*confirmada\*[\s\S]*🪪 Doc\. V-\*\*\*\*5678/);
     expect(receipt).not.toContain("12345678");
     const [p] = await sql("select id_type, id_number, phone, whatsapp_opt_in, provisional from patients");
     expect(p).toEqual({ id_type: "V", id_number: "12345678", phone: `+${NUEVO}`, whatsapp_opt_in: true, provisional: true });
@@ -283,7 +283,8 @@ describe("lista de espera y cancelaciones", () => {
     }
     return { luis, beto, start };
   }
-  const cancel = async () => { await say(ANA, "cancelar"); vi.advanceTimersByTime(1000); return flush(); };
+  // Dos pasos: pide cancelar, recibe la pregunta y lo confirma.
+  const cancel = async () => { await talk(ANA, "cancelar"); await say(ANA, "cancelar"); vi.advanceTimersByTime(1000); return flush(); };
 
   it("la cancelación avisa al primero y con SI reserva", async () => {
     const { luis, start } = await setup();
@@ -294,7 +295,7 @@ describe("lista de espera y cancelaciones", () => {
     expect(offer).toContain("*SI*");
     expect(sent.some((m) => m.phone === BETO)).toBe(false);
     const receipt = await talk(LUIS, "si");
-    expect(receipt).toMatch(/\*Luis Prueba\*! Su cita ha quedado confirmada[\s\S]*🪪 Doc\. V-\*\*\*\*\d{4}/);
+    expect(receipt).toMatch(/\*Luis Prueba\*! Su cita ha quedado \*confirmada\*[\s\S]*🪪 Doc\. V-\*\*\*\*\d{4}/);
     expect((await appts(luis)).map((x) => +new Date(x.starts_at))).toEqual([start]);
     expect(await waitlist()).toEqual([{ phone: LUIS, status: "booked" }, { phone: BETO, status: "waiting" }]);
   });

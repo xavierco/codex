@@ -178,10 +178,13 @@ describe("con oferta abierta", () => {
     expect(await lastRow()).toMatchObject({ action: "offer_unrecognized", needs_review: true });
     expect(await text()).toBe("");
   });
-  it("CANCELAR sigue cancelando y cierra la oferta", async () => {
+  it("CANCELAR pregunta primero; el 1 cancela y cierra la oferta", async () => {
     await bridge(clinicA);
     const r = await offered();
     await say(r.phone, "CANCELAR");
+    expect((await cita(r.a)).status).not.toBe("Cancelada");
+    await sql("update wa_outbound set status='sent', sent_at=$1 where kind='ask_cancel' and status='queued'", [new Date().toISOString()]);
+    await say(r.phone, "1");
     expect((await cita(r.a)).status).toBe("Cancelada");
     expect((await offers())[0].status).toBe("superseded");
   });

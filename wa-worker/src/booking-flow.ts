@@ -58,7 +58,7 @@ const patch = (c: Ctx, id: string, set: Record<string, unknown>) => {
   );
 };
 
-async function newSession(c: Ctx, step: string, patientId: string | null, date: string | null): Promise<string> {
+export async function newSession(c: Ctx, step: string, patientId: string | null, date: string | null): Promise<string> {
   // Una sesión abierta del otro modo (prueba/real) o vencida no debe chocar con la nueva.
   await c.q("update wa_booking_sessions set step='expired', draft_name=null, draft_doc=null, updated_at=clock_timestamp() where clinic_id=$1 and phone=$2 and step = any($3)", [c.clinicId, c.phone, ACTIVE]);
   const id = randomUUID();
@@ -88,7 +88,7 @@ export async function say(c: Ctx, kind: BookingKind, payload: BookingPayload, o:
   return rows.length > 0;
 }
 
-async function agenda(c: Ctx, patientId: string | null, from: string | null): Promise<Agenda> {
+export async function agenda(c: Ctx, patientId: string | null, from: string | null): Promise<Agenda> {
   const today = dayKey(c.now);
   const until = addDays(from && from > today ? from : today, SEARCH_DAYS + 2);
   const [clinic] = await c.q<{ hours: Hours | null }>("select hours from clinics where id=$1", [c.clinicId]);
@@ -113,7 +113,7 @@ async function stillFree(c: Ctx, patientId: string | null, start: number, end: n
 }
 
 /** Calcula las opciones, las guarda en la sesión y las envía. */
-async function offerSlots(
+export async function offerSlots(
   c: Ctx, sessionId: string, patientId: string | null, requested: string | null,
   o: { greet?: boolean; taken?: boolean; registered?: boolean; kind?: "booking_slots" | "waitlist_taken" } = {},
 ): Promise<Outcome> {
@@ -158,7 +158,7 @@ async function otherTopicSince(c: Ctx, since: Date): Promise<boolean> {
 }
 
 /** Primer mensaje de un pedido de cita. */
-export async function startBooking(c: Ctx, b: BookingReply): Promise<Outcome> {
+export async function startBooking(c: Ctx, b: BookingReply, greet = true): Promise<Outcome> {
   if ((await c.q("select 1 from wa_optout where phone=$1", [c.phone])).length) return { action: "booking_optout", review: true };
   const found = await c.q<Patient>(
     `select id, sex, whatsapp_opt_in from patients
@@ -171,17 +171,17 @@ export async function startBooking(c: Ctx, b: BookingReply): Promise<Outcome> {
       "select 1 from wa_outbound where clinic_id=$1 and to_phone=$2 and kind='booking_canceled' and payload->>'v'='reception' and created_at > $3::timestamptz",
       [c.clinicId, c.phone, iso(c.now.getTime() - SESSION_TTL_MS)],
     );
-    if (!told.length) await say(c, "booking_canceled", { v: "reception", greet: true });
+    if (!told.length) await say(c, "booking_canceled", { v: "reception", greet });
     return { action: "booking_shared", review: true };
   }
   const patient = found[0];
   if (!patient) {
     const sessionId = await newSession(c, "need_name", null, b.date);
-    await say(c, "booking_ask_name", { greet: true, sessionId });
+    await say(c, "booking_ask_name", { greet, sessionId });
     return { action: tag(c, "booking_started"), review: false };
   }
   const sessionId = await newSession(c, "choose_slot", patient.id, b.date);
-  return offerSlots(c, sessionId, patient.id, b.date, { greet: true });
+  return offerSlots(c, sessionId, patient.id, b.date, { greet });
 }
 
 /** Usuario que figura como autor de lo que crea el asistente (la auditoría lo exige). */
@@ -194,10 +194,10 @@ const audit = (c: Ctx, userId: string, action: string, entity: string, id: strin
   c.q("insert into audit_log (clinic_id, user_id, action, entity, entity_id, detail) values ($1,$2,$3,$4,$5,$6)", [c.clinicId, userId, action, entity, id, detail]);
 
 const splitDoc = (doc: string) => ({ type: doc.slice(0, 1), number: doc.slice(2) });
-const docExists = async (c: Ctx, number: string) =>
+export const docExists = async (c: Ctx, number: string) =>
   (await c.q("select 1 from patients where clinic_id=$1 and upper(regexp_replace(coalesce(id_number,''),'[^A-Za-z0-9]','','g'))=$2 limit 1", [c.clinicId, number])).length > 0;
 
-async function createPatient(c: Ctx, s: Session, consent: boolean): Promise<string> {
+export async function createPatient(c: Ctx, s: Pick<Session, "draft_name" | "draft_doc">, consent: boolean): Promise<string> {
   const id = `pac-${randomUUID()}`;
   const user = await author(c);
   const doc = splitDoc(s.draft_doc!);
@@ -210,21 +210,25 @@ async function createPatient(c: Ctx, s: Session, consent: boolean): Promise<stri
   return id;
 }
 
-/** Crea la cita (ya verificada libre) y encola el comprobante. En modo prueba no escribe en la agenda. */
+/** Escribe la cita (ya verificada libre). En modo prueba no toca la agenda y devuelve null. */
+export async function insertAppointment(c: Ctx, patientId: string | null, start: string, end: string): Promise<string | null> {
+  if (c.dry) return null;
+  const id = `cita-${randomUUID()}`;
+  const user = await author(c);
+  await c.q(
+    `insert into appointments (id, clinic_id, patient_id, starts_at, ends_at, reason, status, created_by)
+     values ($1,$2,$3,$4,$5,'Solicitada por WhatsApp','Confirmada',$6)`,
+    [id, c.clinicId, patientId, start, end, user],
+  );
+  await audit(c, user, "cita_creada", "appointment", id, `Agendada ${BY_PATIENT}`);
+  await c.q("update wa_waitlist set status='canceled', updated_at=clock_timestamp() where clinic_id=$1 and patient_id=$2 and desired_date=$3 and status='waiting'",
+    [c.clinicId, patientId, dayKey(Date.parse(start))]);
+  return id;
+}
+
+/** Crea la cita y encola el comprobante. */
 async function book(c: Ctx, patientId: string | null, start: string, end: string, sessionId?: string): Promise<string | null> {
-  let id: string | null = null;
-  if (!c.dry) {
-    id = `cita-${randomUUID()}`;
-    const user = await author(c);
-    await c.q(
-      `insert into appointments (id, clinic_id, patient_id, starts_at, ends_at, reason, status, created_by)
-       values ($1,$2,$3,$4,$5,'Solicitada por WhatsApp','Confirmada',$6)`,
-      [id, c.clinicId, patientId, start, end, user],
-    );
-    await audit(c, user, "cita_creada", "appointment", id, `Agendada ${BY_PATIENT}`);
-    await c.q("update wa_waitlist set status='canceled', updated_at=clock_timestamp() where clinic_id=$1 and patient_id=$2 and desired_date=$3 and status='waiting'",
-      [c.clinicId, patientId, dayKey(Date.parse(start))]);
-  }
+  const id = await insertAppointment(c, patientId, start, end);
   await say(c, "booking_confirmed", { startsAt: start, sessionId }, { patientId, appointmentId: id });
   return id;
 }

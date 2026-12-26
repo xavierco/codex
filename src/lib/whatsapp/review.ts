@@ -23,7 +23,7 @@ export type ReviewItem = {
 export async function reviewList(user: User, now: Date = new Date()): Promise<ReviewItem[]> {
   const rows = await sql<Omit<ReviewItem, "received_at" | "starts_at"> & { received_at: Date; starts_at: Date | null }>(
     `select i.id, i.received_at, i.action, i.appointment_id, a.starts_at, p.full_name as patient_name,
-       coalesce(p.phone, p.guardian_phone, case when i.intent = 'booking' then '+' || i.from_phone end) as phone
+       coalesce(p.phone, p.guardian_phone, case when i.intent in ('booking','ai') then '+' || i.from_phone end) as phone
      from wa_inbound i
        left join appointments a on a.id = i.appointment_id
        left join patients p on p.id = a.patient_id

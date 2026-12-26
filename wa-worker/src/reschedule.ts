@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { addDays, dayKey, isFree, proposeSlots, SEARCH_DAYS, instant, type Agenda, type Hours, type OfferContext, type Slot } from "./availability.js";
 import type { Choice } from "./choice.js";
-import type { ReminderKind } from "./messages.js";
+import type { GestionPayload, ReminderKind } from "./messages.js";
 
 export type Q = <R>(text: string, params?: unknown[]) => Promise<R[]>;
 export const OFFER_TTL_MS = 2 * 3_600_000;
@@ -16,26 +16,26 @@ export type OfferRow = {
   id: string; appointment_id: string; appt_starts_at: Date; slots: Slot[];
   created_at: Date; updated_at: Date; expires_at: Date;
 };
-type Appt = { id: string; patient_id: string; status: string; starts_at: Date; ends_at: Date; doctor_id: string | null };
+export type Appt = { id: string; patient_id: string; status: string; starts_at: Date; ends_at: Date; doctor_id: string | null };
 export type Ctx = { q: Q; clinicId: string; phone: string; dry: boolean; now: Date };
 
 /** La cola admite una fila por (cita, tipo, hora): un aviso repetido vuelve a la cola con los datos nuevos. */
-export async function requeue(c: Ctx, kind: ReminderKind, appointmentId: string, patientId: string): Promise<boolean> {
+export async function requeue(c: Ctx, kind: ReminderKind, appointmentId: string, patientId: string, payload?: GestionPayload): Promise<boolean> {
   const rows = await c.q(
-    `insert into wa_outbound (id, clinic_id, appointment_id, patient_id, kind, to_phone, appt_starts_at, template, transport)
-     select $1, a.clinic_id, a.id, a.patient_id, $5, $6, a.starts_at, $7, 'baileys'
+    `insert into wa_outbound (id, clinic_id, appointment_id, patient_id, kind, to_phone, appt_starts_at, template, transport, payload)
+     select $1, a.clinic_id, a.id, a.patient_id, $5, $6, a.starts_at, $7, 'baileys', $8::jsonb
      from appointments a join patients p on p.id=a.patient_id and p.clinic_id=a.clinic_id
      where a.id=$2 and a.clinic_id=$3 and a.patient_id=$4 and p.whatsapp_opt_in = true
        and not exists (select 1 from wa_optout x where x.phone=$6)
      on conflict (appointment_id, kind, appt_starts_at) do update set status='queued', to_phone=excluded.to_phone, attempts=0,
-       next_attempt_at=excluded.next_attempt_at, created_at=excluded.created_at, sent_at=null, wamid=null, error_code=null, error_title=null
+       next_attempt_at=excluded.next_attempt_at, created_at=excluded.created_at, sent_at=null, wamid=null, error_code=null, error_title=null, payload=excluded.payload
      returning id`,
-    [randomUUID(), appointmentId, c.clinicId, patientId, kind, c.phone, `wa_web_${kind}`],
+    [randomUUID(), appointmentId, c.clinicId, patientId, kind, c.phone, `wa_web_${kind}`, payload ? JSON.stringify(payload) : null],
   );
   return rows.length > 0;
 }
 
-async function loadAppt(c: Ctx, id: string): Promise<Appt | null> {
+export async function loadAppt(c: Ctx, id: string): Promise<Appt | null> {
   const [a] = await c.q<Appt>(
     "select id, patient_id, status, starts_at, ends_at, doctor_id from appointments where id=$1 and clinic_id=$2 for update",
     [id, c.clinicId],
@@ -44,7 +44,7 @@ async function loadAppt(c: Ctx, id: string): Promise<Appt | null> {
 }
 
 /** Horario del consultorio y ratos ocupados del mismo médico (o todos si no hay médicos activos) y del mismo paciente. */
-async function agenda(c: Ctx, a: Appt, until: string): Promise<Agenda> {
+export async function agenda(c: Ctx, a: Appt, until: string): Promise<Agenda> {
   const [clinic] = await c.q<{ hours: Hours | null }>("select hours from clinics where id=$1", [c.clinicId]);
   const busy = await c.q<{ starts_at: Date; ends_at: Date }>(
     `select o.starts_at, o.ends_at from appointments o
@@ -59,7 +59,7 @@ async function agenda(c: Ctx, a: Appt, until: string): Promise<Agenda> {
     minutes: minutes > 0 ? minutes : 30, now: c.now, currentStart: a.starts_at,
   };
 }
-const horizon = (c: Ctx, from: string | null) => {
+export const horizon = (c: Ctx, from: string | null) => {
   const today = dayKey(c.now);
   return addDays(from && from > today ? from : today, SEARCH_DAYS + 2);
 };
@@ -87,11 +87,11 @@ const resolveReviews = (c: Ctx, appointmentId: string) => c.q(
 );
 
 /** Paso A: calcula horarios, reemplaza cualquier oferta anterior y encola el mensaje. False = que lo vea una persona. */
-export async function startOffer(c: Ctx, appointmentId: string, requested: string | null): Promise<boolean> {
+export async function startOffer(c: Ctx, appointmentId: string, requested: string | null, payload?: GestionPayload, max?: number): Promise<boolean> {
   const a = await loadAppt(c, appointmentId);
   if (!a) return false;
-  const { context, slots } = proposeSlots(await agenda(c, a, horizon(c, requested)), requested);
-  if (!slots.length || !(await requeue(c, "ack_reschedule_offer", a.id, a.patient_id))) return false;
+  const { context, slots } = proposeSlots(await agenda(c, a, horizon(c, requested)), requested, max);
+  if (!slots.length || !(await requeue(c, "ack_reschedule_offer", a.id, a.patient_id, payload))) return false;
   // La fila recién encolada no se descarta al cerrar lo anterior.
   await c.q("update wa_reschedule_offers set status='superseded', updated_at=clock_timestamp() where clinic_id=$1 and phone=$2 and status='open'", [c.clinicId, c.phone]);
   await c.q(
@@ -113,6 +113,22 @@ async function refresh(c: Ctx, offer: OfferRow, a: Appt, slots: Slot[], context:
 }
 
 export type Outcome = { action: string; review: boolean };
+
+/** Mueve la cita (horario ya verificado libre), deja auditoría y descarta lo que seguía en cola para la hora anterior. */
+export async function moveAppointment(c: Ctx, a: Appt, startsAt: string, endsAt: string) {
+  await c.q(
+    "update appointments set starts_at=$3, ends_at=$4, status='Confirmada', updated_at=now() where id=$1 and clinic_id=$2",
+    [a.id, c.clinicId, startsAt, endsAt],
+  );
+  await c.q(
+    `insert into audit_log (clinic_id, user_id, action, entity, entity_id, detail)
+     select clinic_id, created_by, 'cita_estado', 'appointment', id, $3 from appointments where id=$1 and clinic_id=$2`,
+    [a.id, c.clinicId, `Reprogramada ${BY_PATIENT}: ${a.starts_at.toISOString()} → ${startsAt}`],
+  );
+  // Nada de lo que seguía en cola para la hora anterior debe salir.
+  await c.q("update wa_outbound set status='skipped' where clinic_id=$1 and appointment_id=$2 and status='queued'", [c.clinicId, a.id]);
+  await c.q("update wa_inbound set needs_review=false where clinic_id=$1 and appointment_id=$2 and action='ask_cancel'", [c.clinicId, a.id]);
+}
 
 /** Paso B: respuesta a una oferta abierta. Solo mueve la cita si sigue en pie y el horario sigue libre. */
 export async function answerOffer(c: Ctx, offer: OfferRow, choice: Choice): Promise<Outcome> {
@@ -158,20 +174,7 @@ export async function answerOffer(c: Ctx, offer: OfferRow, choice: Choice): Prom
     return { action: ok ? tag("reschedule_taken") : "reprog_review", review: !ok };
   }
   const end = new Date(start + current.minutes * 60_000).toISOString();
-  if (!c.dry) {
-    await c.q(
-      "update appointments set starts_at=$3, ends_at=$4, status='Confirmada', updated_at=now() where id=$1 and clinic_id=$2",
-      [a.id, c.clinicId, slot.starts_at, end],
-    );
-    await c.q(
-      `insert into audit_log (clinic_id, user_id, action, entity, entity_id, detail)
-       select clinic_id, created_by, 'cita_estado', 'appointment', id, $3 from appointments where id=$1 and clinic_id=$2`,
-      [a.id, c.clinicId, `Reprogramada ${BY_PATIENT}: ${a.starts_at.toISOString()} → ${slot.starts_at}`],
-    );
-    // Nada de lo que seguía en cola para la hora anterior debe salir.
-    await c.q("update wa_outbound set status='skipped' where clinic_id=$1 and appointment_id=$2 and status='queued'", [c.clinicId, a.id]);
-    await c.q("update wa_inbound set needs_review=false where clinic_id=$1 and appointment_id=$2 and action='ask_cancel'", [c.clinicId, a.id]);
-  }
+  if (!c.dry) await moveAppointment(c, a, slot.starts_at, end);
   await c.q("update wa_reschedule_offers set status='completed', chosen=$2::jsonb, updated_at=clock_timestamp() where id=$1", [offer.id, JSON.stringify(slot)]);
   await resolveReviews(c, a.id);
   await requeue(c, "ack_reschedule_done", a.id, a.patient_id);

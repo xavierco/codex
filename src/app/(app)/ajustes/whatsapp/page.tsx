@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { waConnectAction, waDisconnectAction, waRegenerateAction, waToggleAction } from "@/app/whatsapp-web-actions";
+import { waAiAction, waConnectAction, waDisconnectAction, waRegenerateAction, waToggleAction } from "@/app/whatsapp-web-actions";
 import ActionForm from "@/components/ActionForm";
 import RefrescarCada from "@/components/RefrescarCada";
 import { requirePermiso } from "@/lib/guardas";
@@ -81,6 +81,26 @@ export default async function ConectarWhatsAppPage() {
         </p>
         <ActionForm action={waToggleAction} submit={v.enabled ? "Apagar automatización" : "Encender automatización"} buttonClass={v.enabled ? "button" : "button primary"}>
           <input type="hidden" name="enabled" value={v.enabled ? "false" : "true"} />
+        </ActionForm>
+      </section>
+      <section className="card stack">
+        <h2>Asistente IA</h2>
+        <p className="muted">
+          Contesta los mensajes en texto libre con los datos del consultorio y la agenda. Requiere la automatización encendida. Si falla o se alcanza el límite, se sigue como siempre.
+          Los mensajes del paciente que atiende se envían a Anthropic (Claude) para redactar la respuesta.
+        </p>
+        <p className="muted small">
+          Clave de Anthropic en el servidor: <strong>{v.aiKeyConfigured === null ? "sin verificar" : v.aiKeyConfigured ? "configurada" : "no configurada"}</strong>. Turnos usados hoy: {v.aiTurnsToday} de {v.aiDailyLimit}.
+        </p>
+        <ActionForm action={waAiAction} submit="Guardar asistente">
+          <label><input type="checkbox" name="ai_enabled" defaultChecked={v.aiEnabled} /> Asistente IA (Claude Haiku)</label>
+          <label>Ficha de conocimiento del consultorio
+            <textarea name="ai_knowledge_base" rows={10} maxLength={8000} defaultValue={v.aiKnowledge}
+              placeholder={"Servicios: limpieza, resinas, ortodoncia…\nPrecios referenciales: consulta $…\nHorarios: lunes a viernes 8:00–12:00 y 14:00–18:00\nSedes: …\nFormas de pago: efectivo, pago móvil, Zelle…\nIndicaciones: llegar 10 minutos antes…"} />
+          </label>
+          <label>Límite diario de turnos
+            <input type="number" name="ai_daily_limit" min={0} max={5000} step={1} defaultValue={v.aiDailyLimit} />
+          </label>
         </ActionForm>
       </section>
     </div>

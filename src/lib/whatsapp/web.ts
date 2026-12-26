@@ -19,11 +19,18 @@ export type WaWebView = {
   windowEnd: number;
   lastError: string | null;
   qr: string | null;
+  aiEnabled: boolean;
+  aiKnowledge: string;
+  aiDailyLimit: number;
+  /** ¿El servicio de WhatsApp tiene la clave de Anthropic? Nunca su valor. null = no se pudo consultar. */
+  aiKeyConfigured: boolean | null;
+  aiTurnsToday: number;
 };
 
 type SessionRow = {
   state: WaState; phone: string | null; last_connected_at: Date | string | null; enabled: boolean; dry_run: boolean;
   max_per_hour: number; max_per_day: number; window_start_hour: number; window_end_hour: number; last_error: string | null;
+  ai_enabled: boolean; ai_knowledge_base: string; ai_daily_limit: number;
 };
 
 const TIMEOUT_MS = 4_000;
@@ -58,13 +65,15 @@ async function callWorker(clinicId: string, action: string, method: "GET" | "POS
 const DEFAULT_VIEW: WaWebView = {
   workerUp: false, state: "disconnected", phone: null, lastConnectedAt: null, enabled: false, dryRun: true,
   maxPerHour: 25, maxPerDay: 120, windowStart: 8, windowEnd: 20, lastError: null, qr: null,
+  aiEnabled: false, aiKnowledge: "", aiDailyLimit: 300, aiKeyConfigured: null, aiTurnsToday: 0,
 };
 
 /** Estado de la sesión de ESTE consultorio: lo guardado en la base más, si el worker responde, el QR vigente. */
 export async function waWebView(user: User): Promise<WaWebView> {
   requireAdmin(user);
   const [row] = await sql<SessionRow>(
-    `select state, phone, last_connected_at, enabled, dry_run, max_per_hour, max_per_day, window_start_hour, window_end_hour, last_error
+    `select state, phone, last_connected_at, enabled, dry_run, max_per_hour, max_per_day, window_start_hour, window_end_hour, last_error,
+       ai_enabled, ai_knowledge_base, ai_daily_limit
      from wa_sessions where clinic_id=$1`,
     [user.clinicId],
   );
@@ -74,11 +83,18 @@ export async function waWebView(user: User): Promise<WaWebView> {
         lastConnectedAt: row.last_connected_at ? new Date(row.last_connected_at).toISOString() : null,
         enabled: row.enabled, dryRun: row.dry_run !== false, maxPerHour: row.max_per_hour, maxPerDay: row.max_per_day,
         windowStart: row.window_start_hour, windowEnd: row.window_end_hour, lastError: row.last_error,
+        aiEnabled: row.ai_enabled, aiKnowledge: row.ai_knowledge_base, aiDailyLimit: row.ai_daily_limit,
       }
     : { ...DEFAULT_VIEW };
+  const [usage] = await sql<{ turns: number }>(
+    "select turns from wa_ai_usage where clinic_id=$1 and day=(now() at time zone 'America/Caracas')::date",
+    [user.clinicId],
+  );
+  view.aiTurnsToday = usage?.turns ?? 0;
   const status = await callWorker(user.clinicId, "status", "GET");
   if (!status.ok) return view; // worker caído: se muestra lo guardado, con aviso
   view.workerUp = true;
+  view.aiKeyConfigured = typeof status.data.ai_key === "boolean" ? status.data.ai_key : null;
   if (view.state === "qr") {
     const qr = await callWorker(user.clinicId, "qr", "GET");
     if (qr.ok && typeof qr.data.qr === "string" && qr.data.qr.startsWith("data:image/png;base64,")) view.qr = qr.data.qr;
@@ -109,4 +125,21 @@ export async function waSetEnabled(user: User, enabled: boolean): Promise<string
     await sql("update wa_sessions set enabled=false, updated_at=now() where clinic_id=$1", [user.clinicId]);
   }
   return enabled ? "Automatización activada." : "Automatización apagada.";
+}
+
+export const AI_KNOWLEDGE_MAX = 8_000;
+export const AI_LIMIT_MAX = 5_000;
+
+export async function waSetAi(user: User, input: { enabled: boolean; knowledge: string; dailyLimit: string }): Promise<string> {
+  requireAdmin(user);
+  const knowledge = input.knowledge.replace(/\r\n/g, "\n").trim();
+  if (knowledge.length > AI_KNOWLEDGE_MAX) throw new UserError(`La ficha de conocimiento admite hasta ${AI_KNOWLEDGE_MAX} caracteres.`);
+  const limit = input.dailyLimit.trim() === "" ? 300 : Number(input.dailyLimit);
+  if (!Number.isInteger(limit) || limit < 0 || limit > AI_LIMIT_MAX) throw new UserError(`El límite diario debe ser un número entre 0 y ${AI_LIMIT_MAX}.`);
+  await sql(
+    `insert into wa_sessions (clinic_id, ai_enabled, ai_knowledge_base, ai_daily_limit) values ($1,$2,$3,$4)
+     on conflict (clinic_id) do update set ai_enabled=$2, ai_knowledge_base=$3, ai_daily_limit=$4, updated_at=now()`,
+    [user.clinicId, input.enabled, knowledge, limit],
+  );
+  return "Asistente IA guardado.";
 }

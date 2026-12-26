@@ -51,7 +51,7 @@ export const TABLES: { name: string; order: string; batch: number }[] = [
   { name: "backup_config", order: "clinic_id", batch: 10 },
 ];
 /** No se respaldan: las sesiones abiertas no deben revivir, las migraciones se vuelven a aplicar y una cola de WhatsApp restaurada reenviaría mensajes. El registro de fallas y el latido son de la instalación, no del consultorio. */
-export const SKIPPED_TABLES = ["sessions", "schema_migrations", "webauthn_credentials", "webauthn_challenges", "wa_outbound", "wa_inbound", "wa_sessions", "wa_dispatch_log", "wa_reschedule_offers", "wa_booking_sessions", "wa_waitlist", "support_chats", "support_messages", "support_tickets", "support_avisos", "support_numeros", "clinic_logos", "public_help_uses", "public_help_secret", "email_codes", "email_hits", "fallas", "latido"];
+export const SKIPPED_TABLES = ["sessions", "schema_migrations", "webauthn_credentials", "webauthn_challenges", "wa_outbound", "wa_inbound", "wa_sessions", "wa_dispatch_log", "wa_reschedule_offers", "wa_booking_sessions", "wa_waitlist", "wa_ai_messages", "wa_ai_usage", "support_chats", "support_messages", "support_tickets", "support_avisos", "support_numeros", "clinic_logos", "public_help_uses", "public_help_secret", "email_codes", "email_hits", "fallas", "latido"];
 const SERIAL_TABLES = ["name_history", "visits", "visit_addenda", "tooth_records", "perio_exams", "perio_addenda", "invoices", "audit_log"];
 
 export class BackupError extends Error {}

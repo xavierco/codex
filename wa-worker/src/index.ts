@@ -1,7 +1,8 @@
 // Arranque del worker. Fase 1: sesiones por consultorio + despachador (dry-run por defecto).
 import { existsSync, readdirSync } from "node:fs";
 import { isValidClinicId } from "./clinic-id.js";
-import { runCycle, type Deps } from "./dispatcher.js";
+import { createBrain } from "./ai-brain.js";
+import { holdChat, runCycle, runInteractive, type Deps } from "./dispatcher.js";
 import { baileysFactory } from "./baileys-factory.js";
 import { loadConfig } from "./config.js";
 import { createApi } from "./server.js";
@@ -24,10 +25,17 @@ if (alone !== true) {
   console.error(alone === null ? "No se pudo conectar a la base de datos." : "Ya hay otro wa-worker corriendo sobre esta base.");
   process.exit(1);
 }
-const manager = new SessionManager({ store, root: cfg.sessionsDir, factory: baileysFactory, log });
+const brain = cfg.anthropicApiKey
+  ? createBrain({ store, apiKey: cfg.anthropicApiKey, model: cfg.waAiModel, timeoutMs: cfg.waAiTimeoutMs, log })
+  : undefined;
+const composing = { minMs: cfg.composingMinMs, maxMs: cfg.composingMaxMs };
+const manager: SessionManager = new SessionManager({
+  store, root: cfg.sessionsDir, factory: baileysFactory, log, brain,
+  replies: { hold: holdChat, dispatch: (clinicId, phone) => runInteractive(clinicId, phone, deps, composing) },
+});
 const deps: Deps = { store, sender: manager, now: () => new Date(), sleep: (ms) => new Promise((r) => setTimeout(r, ms)), random: Math.random, log };
 
-const server = createApi({ token: cfg.token, manager, store });
+const server = createApi({ token: cfg.token, manager, store, aiKeyConfigured: !!cfg.anthropicApiKey });
 server.listen(cfg.port, cfg.host, () => log("api_listening", { host: cfg.host, port: cfg.port }));
 
 const busy = new Set<string>();

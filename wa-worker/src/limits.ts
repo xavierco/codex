@@ -2,6 +2,8 @@
 // pausas humanas y topes. Funciones puras: el reloj y el azar se inyectan.
 export const VE_OFFSET_HOURS = -4;
 const HOUR = 3_600_000;
+/** Recepción conversando a mano con un número: el asistente no se mete durante este lapso. */
+export const MANUAL_MS = 30 * 60_000;
 
 /** Pausa humana entre envíos: 8–20 s. */
 export const PAUSE_MIN_MS = 8_000;

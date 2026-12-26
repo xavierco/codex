@@ -6,7 +6,7 @@ import { UserError } from "@/lib/core";
 import { closeDb, sql } from "@/lib/db";
 import { puede } from "@/lib/permisos";
 import { claimBatch, enqueueCancel, enqueueDue } from "@/lib/whatsapp/queue";
-import { waConnect, waDisconnect, waRegenerateQr, waSetEnabled, waWebView } from "@/lib/whatsapp/web";
+import { waConnect, waDisconnect, waRegenerateQr, waSetAi, waSetEnabled, waWebView } from "@/lib/whatsapp/web";
 import { PgStore } from "../wa-worker/src/store";
 import { type Deps, resetFailures, runCycle } from "../wa-worker/src/dispatcher";
 import { handleInbound } from "../wa-worker/src/inbound";
@@ -341,5 +341,16 @@ describe("auditoría: aviso de cancelación, carreras y privacidad", () => {
     expect(await second.lockSingleInstance(() => {})).toBe(false);
     await first.close();
     expect(released).toBe(2);
+  });
+});
+
+describe("asistente IA (Fase 5.2)", () => {
+  it("lo guarda el dueño, solo en su consultorio, y valida el límite", async () => {
+    await waSetAi(admin, { enabled: true, knowledge: " Consulta: $30 ", dailyLimit: "" });
+    expect(await waWebView(admin)).toMatchObject({ aiEnabled: true, aiKnowledge: "Consulta: $30", aiDailyLimit: 300, aiTurnsToday: 0, aiKeyConfigured: null, enabled: false, dryRun: true });
+    expect((await waWebView(adminB)).aiEnabled).toBe(false);
+    await expect(waSetAi(admin, { enabled: true, knowledge: "", dailyLimit: "-1" })).rejects.toThrow(UserError);
+    await expect(waSetAi(assistant, { enabled: true, knowledge: "", dailyLimit: "1" })).rejects.toThrow(UserError);
+    expect(puede(assistant, "waAiAction")).toBe(false);
   });
 });

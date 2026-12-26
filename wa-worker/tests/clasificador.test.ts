@@ -50,7 +50,7 @@ describe("acuses", () => {
   const vars = { name: "Ana", clinic: "Clínica Sonrisa", startsAt: new Date("2031-03-10T15:00:00Z") };
   const at = { ...vars, now: new Date("2031-03-09T14:00:00Z") };
   it("confirmación, sin datos clínicos", () => {
-    expect(renderMessage("ack_confirm", at)).toContain("ha quedado confirmada");
+    expect(renderMessage("ack_confirm", at)).toContain("ha quedado *confirmada*");
   });
   it("cancelación hecha: confirma y se despide, sin ofrecer agendar ni reprogramar", () => {
     const text = renderMessage("ack_cancel", at);
@@ -60,6 +60,6 @@ describe("acuses", () => {
   it("pregunta de cancelación: formato exacto, sin documento", () => {
     const text = renderMessage("ask_cancel", { ...at, name: "Ana Prueba", doc: "V-****0111" });
     expect(text.replace(/🗓️ \*[^*]+\*\n🕐 \*[^*]+\*/, "🗓️ *D*\n🕐 *H*")).toBe(
-      "Para evitar errores, *Ana Prueba*, ¿nos confirma que desea cancelar su cita?\n\n🗓️ *D*\n🕐 *H*\n\n*1* Cancelar\n*2* Mantener mi cita\n*3* Reprogramar\n\n*Clínica Sonrisa*");
+      "Para evitar errores, *Ana Prueba*, ¿nos confirma que desea *cancelar* su cita?\n\n🗓️ *D*\n🕐 *H*\n\n*1* Cancelar\n*2* Mantener mi cita\n*3* Reprogramar\n\n*Clínica Sonrisa*");
   });
 });

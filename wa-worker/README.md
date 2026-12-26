@@ -12,10 +12,11 @@ Alcance: Venezuela (`America/Caracas`, UTC-4 fijo).
 - Parser de respuestas (`src/parser.ts`): SI/CONFIRMAR, NO/CANCELAR, REPROGRAMAR, BAJA, ALTA y menú 1/2/3/0.
 - **Fase 2 (confirmaciones):** con la automatización encendida, un SI claro a un recordatorio de las últimas 72 h confirma la cita. Lo ambiguo y un teléfono con citas en pie de dos pacientes quedan en «Respuestas por revisar». BAJA manda siempre.
 - **Fase 3 (reprogramación, migración 032):** «2» o «reprogramar» ofrece hasta 4 horarios libres (horario de `clinics.hours`; si no hay, L–V 8–12 y 2–6, sábado 8–12; sin feriados). El paciente elige 1–4, pide otro día o responde 0 para mantener. La oferta dura 2 h desde que sale.
-- **Cancelación en dos pasos:** CANCELAR (o «cancelar cita», «sí, cancelar») cancela. Cualquier otro «no» encola la pregunta (`ask_cancel`, una por cita y horario, vale 24 h). Cuando la pregunta es lo último enviado: «1» o CANCELAR cancela, «2» / «no» / «mantener» conserva la cita (y lo confirma) y «3» / «reprogramar» ofrece horarios sin cancelar; «sí»/«ok» suelto no hace nada. Si no, 1/2/3 conservan el significado del recordatorio. Si hay una pregunta abierta por otra cita, CANCELAR va a revisión.
-- **Chat de recepción:** un `fromMe` cuyo id no lleva la marca del worker (`src/message-id.ts`) se anota como `manual_chat` (sin texto); desde entonces solo actúan BAJA, CANCELAR y confirmaciones inequívocas. Las respuestas automáticas de WhatsApp Business también cuentan como manuales.
+- **Cancelación en dos pasos:** Nada cancela de golpe: CANCELAR, «cancelar mi cita» o cualquier «no» encolan la pregunta (`ask_cancel`, vale 24 h). Un «no» suelto pregunta una sola vez por cita y horario; CANCELAR la repite si ya venció o se resolvió. Cuando la pregunta es lo último enviado: «1» o CANCELAR cancela, «2» / «no» / «mantener» conserva la cita (y lo confirma) y «3» / «reprogramar» ofrece horarios sin cancelar; «sí»/«ok» suelto no hace nada. Si no, 1/2/3 conservan el significado del recordatorio. CANCELAR solo ejecuta si la pregunta de esa cita ya salió. Si hay una pregunta abierta por otra cita, CANCELAR va a revisión.
+- **Chat de recepción:** un `fromMe` cuyo id no lleva la marca del worker (`src/message-id.ts`) se anota como `manual_chat` (sin texto); desde entonces solo actúan BAJA, CANCELAR (que pregunta) y confirmaciones inequívocas. Las respuestas automáticas de WhatsApp Business también cuentan como manuales.
 - Acuses y pregunta (migraciones 029 y 030) salen por la misma cola que los recordatorios: ventana horaria, topes, pausas, BAJA, consentimiento y modo prueba.
 - Cortesía (migración 031): un «gracias» o despedida recibe «¡Con mucho gusto…!» una sola vez, solo si el bot escribió en las últimas 24 h; después calla y no va a revisión.
+- **Fase 5.1 (pedidos espontáneos, migración 034):** sin recordatorio abierto, «quiero reprogramar/cancelar mi cita», «¿cuándo es mi cita?» o «confirmo mi cita» atienden la próxima cita futura del teléfono (`src/gestion.ts`, `src/gestion-flow.ts`). Cancelar siempre pregunta primero. Sin citas, no registrado o varios pacientes con citas: aviso cordial (`gestion_info`). Si hay un recordatorio vigente, 1/2/3 y reprogramar siguen igual; cancelar, con o sin recordatorio, siempre es en dos pasos.
 - **Modo prueba:** no se transmite nada y **ninguna respuesta cambia citas**; se anota como `sim_*`.
 
 ## Arranque
@@ -43,9 +44,19 @@ Requiere PostgreSQL (`DATABASE_URL`): el worker se conecta a la misma base que C
 | `WA_WORKER_HOST` | Interfaz donde escucha la API. | `127.0.0.1` |
 | `WA_WORKER_PORT` | Puerto de la API. | `4010` |
 | `WA_SESSIONS_DIR` | Carpeta de sesiones (credenciales sensibles). | `./sessions` |
+| `WA_INTERACTIVE_COMPOSING_MIN_MS` / `_MAX_MS` | «Escribiendo…» antes de responder a quien acaba de escribir. | `800` / `1600` |
+| `ANTHROPIC_API_KEY` | Opcional. Sin ella no hay asistente IA. | — |
+| `WA_AI_MODEL` / `WA_AI_TIMEOUT_MS` | Modelo y espera máxima por llamada. | `claude-haiku-4-5-20251001` / `12000` |
 | `WA_TICK_MS` | Cada cuánto corre el despachador (mín. 10 000). | `60000` |
 
 En Citadent (servidor, nunca el navegador) se definen `WA_WORKER_TOKEN` (el mismo valor) y, si el worker no está en la misma máquina, `WA_WORKER_URL` (por defecto `http://127.0.0.1:4010`).
+
+## Asistente IA (Fase 5.2)
+- Requiere la migración 035, la clave en el worker y «Asistente IA» encendido en Ajustes → WhatsApp.
+- En `odonto-demo` el contenedor del worker solo lee `/opt/odonto-demo/wa-worker.env` (no `.env`): `ANTHROPIC_API_KEY` y `WA_AI_MODEL` deben estar en ese archivo; después, `deploy-wa-worker`.
+- Las respuestas a quien escribe salen de inmediato a cualquier hora (con topes, BAJA y modo prueba); los recordatorios conservan ventana 8–20 h y pausa de 8–20 s.
+- El texto del paciente atendido por la IA se envía a Anthropic y se guarda 24 h en `wa_ai_messages`.
+- La caché de prompt de Haiku 4.5 solo se activa si el prefijo (herramientas + instrucciones) llega a 4096 tokens.
 
 ## API interna (todas exigen `Authorization: Bearer <WA_WORKER_TOKEN>`)
 | Método y ruta | Función |

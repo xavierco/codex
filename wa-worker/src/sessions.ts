@@ -4,7 +4,8 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync,
 import path from "node:path";
 import QRCode from "qrcode";
 import { assertClinicId, sessionDir } from "./clinic-id.js";
-import { handleInbound } from "./inbound.js";
+import { handleInbound, type Brain } from "./inbound.js";
+import { KeyedQueue } from "./keyed-queue.js";
 import { isWorkerMessageId, newMessageId } from "./message-id.js";
 import type { Sender } from "./dispatcher.js";
 import type { SessionState, Store } from "./store.js";
@@ -50,6 +51,10 @@ export type ManagerOptions = {
   log: (event: string, data: Record<string, string | number | boolean>) => void;
   sleep?: (ms: number) => Promise<void>;
   random?: () => number;
+  /** Fase 5.2: Cerebro Haiku (opcional). */
+  brain?: Brain;
+  /** Fase 5.2: envío inmediato de la respuesta a quien escribió. */
+  replies?: { hold(clinicId: string, phone: string): () => void; dispatch(clinicId: string, phone: string): Promise<unknown> };
 };
 
 const LOGGED_OUT = 401;
@@ -109,6 +114,7 @@ function hasPairedCreds(dir: string): boolean {
 
 export class SessionManager implements Sender {
   private entries = new Map<string, Entry>();
+  private chats = new KeyedQueue();
   constructor(private readonly o: ManagerOptions) {}
 
   private entry(clinicId: string): Entry {
@@ -281,10 +287,31 @@ export class SessionManager implements Sender {
         }
         const text: string = body?.conversation ?? body?.extendedTextMessage?.text ?? "";
         if (!text) continue;
-        await handleInbound(this.o.store, e.clinicId, { id: m.key.id, phone, text, at: messageTime(m.messageTimestamp) });
+        // Cada chat en su propia cola: la respuesta de la IA a un paciente no hace esperar a los demás.
+        const msg = { id: m.key.id as string, phone, text, at: messageTime(m.messageTimestamp) };
+        void this.chats.run(`${e.clinicId}:${phone}`, () => this.receive(e.clinicId, msg))
+          .catch(() => this.o.log("inbound_error", { clinic: e.clinicId }));
       } catch {
         this.o.log("inbound_error", { clinic: e.clinicId });
       }
+    }
+  }
+
+  private async receive(clinicId: string, msg: { id: string; phone: string; text: string; at?: Date }) {
+    const replies = this.o.replies;
+    const release = replies?.hold(clinicId, msg.phone);
+    let dispatching = false;
+    try {
+      await handleInbound(this.o.store, clinicId, msg, {
+        brain: this.o.brain,
+        onQueued: replies && (() => {
+          dispatching = true;
+          // Sin esperar el envío: el siguiente mensaje de este chat puede ir leyéndose.
+          void replies.dispatch(clinicId, msg.phone).catch(() => this.o.log("reply_error", { clinic: clinicId })).finally(release);
+        }),
+      });
+    } finally {
+      if (!dispatching) release?.();
     }
   }
 
@@ -353,14 +380,14 @@ export class SessionManager implements Sender {
     if (hasPairedCreds(dir)) await this.start(clinicId);
   }
 
-  async sendText(clinicId: string, phone: string, text: string): Promise<{ id: string | null }> {
+  async sendText(clinicId: string, phone: string, text: string, options?: { composingMs: number }): Promise<{ id: string | null }> {
     const e = this.entries.get(assertClinicId(clinicId));
     if (!e?.connected || !e.bundle) throw new Error("not_connected");
     if (!/^(58|57)\d{10}$/.test(phone)) throw new Error("invalid_phone");
     const jid = `${phone}@s.whatsapp.net`;
     const sleep = this.o.sleep ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms)));
     try { await e.bundle.sock.sendPresenceUpdate?.("composing", jid); } catch { /* opcional */ }
-    await sleep(2_000 + Math.floor((this.o.random ?? Math.random)() * 3_000));
+    await sleep(options?.composingMs ?? 2_000 + Math.floor((this.o.random ?? Math.random)() * 3_000));
     const res = await e.bundle.sock.sendMessage(jid, { text }, { messageId: newMessageId() });
     return { id: res?.key?.id ?? null };
   }

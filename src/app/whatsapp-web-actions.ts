@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import type { FormState } from "@/app/actions";
 import { UserError } from "@/lib/core";
 import { requirePermiso } from "@/lib/guardas";
-import { waConnect, waDisconnect, waRegenerateQr, waSetEnabled } from "@/lib/whatsapp/web";
+import { waConnect, waDisconnect, waRegenerateQr, waSetAi, waSetEnabled } from "@/lib/whatsapp/web";
 
 async function respond(fn: () => Promise<string>): Promise<FormState> {
   try {
@@ -36,4 +36,13 @@ export async function waDisconnectAction(_: FormState, __: FormData): Promise<Fo
 export async function waToggleAction(_: FormState, form: FormData): Promise<FormState> {
   const user = await requirePermiso("waToggleAction");
   return respond(() => waSetEnabled(user, form.get("enabled") === "true"));
+}
+
+export async function waAiAction(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requirePermiso("waAiAction");
+  return respond(() => waSetAi(user, {
+    enabled: form.get("ai_enabled") === "on",
+    knowledge: String(form.get("ai_knowledge_base") ?? ""),
+    dailyLimit: String(form.get("ai_daily_limit") ?? ""),
+  }));
 }

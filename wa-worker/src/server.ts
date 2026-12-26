@@ -5,7 +5,7 @@ import { isValidClinicId } from "./clinic-id.js";
 import type { SessionManager } from "./sessions.js";
 import type { SessionRow, Store } from "./store.js";
 
-export type ServerOptions = { token: string | undefined; manager: SessionManager; store: Store; host?: string };
+export type ServerOptions = { token: string | undefined; manager: SessionManager; store: Store; host?: string; aiKeyConfigured?: boolean };
 
 const json = (res: ServerResponse, status: number, body: unknown) => {
   res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
@@ -61,12 +61,12 @@ export function createApi(o: ServerOptions): Server {
 
       const status = async () => {
         const row = await o.store.getSession(clinicId);
-        return row ? publicStatus(row, o.manager.hasQr(clinicId)) : null;
+        return row ? { ...publicStatus(row, o.manager.hasQr(clinicId)), ai_key: !!o.aiKeyConfigured } : null;
       };
 
       if (action === "status") {
         const s = await status();
-        return json(res, 200, s ?? { clinic_id: clinicId, state: "disconnected", enabled: false, dry_run: true, has_qr: false });
+        return json(res, 200, s ?? { clinic_id: clinicId, state: "disconnected", enabled: false, dry_run: true, has_qr: false, ai_key: !!o.aiKeyConfigured });
       }
       if (action === "qr") {
         return json(res, 200, { qr: await o.manager.qrDataUrl(clinicId), state: (await status())?.state ?? "disconnected" });

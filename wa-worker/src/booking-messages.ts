@@ -1,14 +1,14 @@
 // Textos de la Fase 4 (agendamiento y lista de espera). Trato de usted; el saludo va solo en el primer mensaje.
 import { dayKey, instant } from "./availability.js";
-import { card, greeting, slotList } from "./messages.js";
+import { card, courtesyTitle, greeting, slotList } from "./messages.js";
 import { fullName } from "./mask.js";
 
 export const BOOKING_KINDS = ["booking_slots", "booking_ask_name", "booking_ask_doc", "booking_ask_consent", "booking_confirmed", "booking_canceled",
-  "waitlist_joined", "waitlist_offer", "waitlist_taken"] as const;
+  "waitlist_joined", "waitlist_offer", "waitlist_taken", "gestion_info", "ai_reply"] as const;
 export type BookingKind = (typeof BOOKING_KINDS)[number];
 export const isBookingKind = (kind: string): kind is BookingKind => (BOOKING_KINDS as readonly string[]).includes(kind);
 
-export type Variant = "day" | "near" | "full" | "taken" | "retry" | "closed" | "reception" | "no_consent" | "declined";
+export type Variant = "day" | "near" | "full" | "taken" | "retry" | "closed" | "reception" | "no_consent" | "declined" | "no_appt" | "not_found";
 export type BookingPayload = {
   v?: Variant;
   greet?: boolean;
@@ -22,6 +22,8 @@ export type BookingPayload = {
   startsAt?: string;
   sessionId?: string;
   waitlistId?: string;
+  /** Fase 5.2: respuesta final del asistente (kind `ai_reply`). */
+  text?: string;
 };
 /** `name`: a quién se escribe. `about`: el paciente, si se escribe a su representante. `doc`: ya enmascarado. */
 export type BookingVars = BookingPayload & { name?: string; sex?: string | null; about?: string; doc?: string; clinic: string; clinicPhone?: string | null; now: Date };
@@ -30,13 +32,14 @@ const fmtDay = new Intl.DateTimeFormat("es-VE", { timeZone: "America/Caracas", w
 const oneDot = (text: string) => text.replace(/([ap]\.\s?m\.\*?)\./g, "$1");
 
 export function renderBooking(kind: BookingKind, v: BookingVars): string {
+  if (kind === "ai_reply") return v.text ?? "";
   return oneDot(compose(kind, v));
 }
 
-function compose(kind: BookingKind, v: BookingVars): string {
+function compose(kind: Exclude<BookingKind, "ai_reply">, v: BookingVars): string {
   const name = fullName(v.name);
   const about = fullName(v.about);
-  const title = v.sex === "F" ? "Sra. " : v.sex === "M" ? "Sr. " : "";
+  const title = courtesyTitle(v.sex);
   const who = name ? `, ${title}*${name}*` : "";
   const hello = v.greet ? `${greeting(v.now)}${who}.` : "";
   const block = (...parts: string[]) => parts.filter(Boolean).join("\n\n");
@@ -81,7 +84,7 @@ function compose(kind: BookingKind, v: BookingVars): string {
     case "booking_confirmed": {
       const opening = `¡Excelente${name ? `, *${name}*` : ""}!`;
       const appt = about ? `La cita de *${about}*` : "Su cita";
-      return block(`${opening} ${appt} ha quedado confirmada.`, at ? card(at, v.doc) : "", "Será un placer atenderle.", `¡Le esperamos!\n${bye}`);
+      return block(`${opening} ${appt} ha quedado *confirmada*.`, at ? card(at, v.doc) : "", "Será un placer atenderle.", `¡Le esperamos!\n${bye}`);
     }
     case "booking_canceled": {
       if (v.v === "reception") return block(hello, "Hemos recibido su solicitud de cita. Nuestro equipo de recepción le confirmará por este medio.", bye);
@@ -89,6 +92,13 @@ function compose(kind: BookingKind, v: BookingVars): string {
         `Para coordinar su cita, por favor comuníquese con recepción${v.clinicPhone ? ` al ${v.clinicPhone}` : ""}.`, bye);
       if (v.v === "declined") return block("Entendido, dejamos pasar ese horario. Si desea otra fecha, con gusto le atendemos por este medio.", bye);
       return block("Entendido, no reservamos ninguna cita. Cuando lo desee, con gusto le atendemos por este medio.", bye);
+    }
+    case "gestion_info": {
+      if (v.v === "no_appt") return block(hello, `No registramos citas próximas programadas${about ? ` para *${about}*` : ""}.`,
+        "Si lo desea, indíquenos para qué día le gustaría agendar una nueva cita y con gusto le ayudamos.", bye);
+      if (v.v === "not_found") return block(hello, "No encontramos una cita asociada a este número.",
+        "Si fue registrada con otro teléfono, o si desea agendar una nueva, con gusto le ayudamos por este medio.", bye);
+      return block(hello, "Hemos recibido su solicitud sobre su cita. Nuestro equipo de recepción le atenderá por este medio.", bye);
     }
     case "waitlist_joined":
       return block(`Con mucho gusto, quedó en la lista de espera para ${theDay}. Le avisaremos por este medio si alguien cancela.`, bye);

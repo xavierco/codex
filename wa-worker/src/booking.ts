@@ -16,8 +16,10 @@ export type BookingReply = {
   name: string | null;
   doc: PatientDoc | null;
   courtesy: boolean;
+  /** Un sí corto («sí», «si quiero», «dale»): solo vale como pedido justo después de invitarle a agendar. */
+  go: boolean;
 };
-export const NO_BOOKING: BookingReply = { request: false, salutes: false, date: null, wait: false, stop: false, consent: null, name: null, doc: null, courtesy: false };
+export const NO_BOOKING: BookingReply = { request: false, salutes: false, date: null, wait: false, stop: false, consent: null, name: null, doc: null, courtesy: false, go: false };
 
 const KIND = "(?:cita|consulta|turno)";
 const REQUEST = [
@@ -27,6 +29,8 @@ const REQUEST = [
   /\bdisponibilidad\b/,
   new RegExp(`\\b(?:tienen|tiene|tendran|tendra|hay|habra) (?:\\w+ )?(?:${KIND}s?|cupos?|espacio)\\b`),
   new RegExp(`^(?:(?:hola|buenas|buen dia|buenos dias|buenas tardes|buenas noches) )*(?:una )?${KIND}(?: por favor)?$`),
+  // Frases cortas que son todo el mensaje: «para agendar», «quiero reservar», «agendar para el lunes».
+  /^(?:(?:hola|buenas|buen dia|buenos dias|buenas tardes|buenas noches|si|ok) )*(?:(?:es )?para |(?:quiero|necesito|quisiera|deseo|me gustaria) )?(?:agendar|reservar|(?:sacar|pedir) (?:una )?cita)(?: (?:una )?cita)?(?: para .+)?(?: (?:por favor|porfa|gracias))*$/,
 ];
 /** Habla de una cita que ya existe, o niega: no es pedir una nueva. */
 const NOT_REQUEST = /\b(no|cancel\w*|anul\w*|reprogram\w*|reagend\w*|cambi\w*|mover|pospon\w*|posterg\w*|confirm\w*|ya tengo|mi cita)\b/;
@@ -38,7 +42,8 @@ export function isBookingRequest(text: string): boolean {
 
 const YES = /^(?:si|sip|claro|ok|vale|dale|de acuerdo|por supuesto|autorizo|acepto)(?: (?:si|claro|que|autorizo|acepto|por favor|gracias|esta bien))*$/;
 const NO = /^(?:no|nop)(?: (?:autorizo|gracias|deseo|quiero|acepto))*$/;
-const WAIT = /^(?:(?:si|ok) )?(?:(?:quiero|deseo) )?(?:(?:anotarme|anoteme|anotenme) )?(?:(?:en )?(?:la )?(?:lista de )?)?espera(?: por favor)?$|^(?:anotarme|anoteme|anotenme)(?: por favor)?$/;
+const GO = /^(?:si|sip|claro|ok|vale|dale|de acuerdo|por supuesto|bueno)(?: (?:si|claro|dale|quiero|deseo|me gustaria|por favor|porfa|gracias))*$|^(?:quiero|me gustaria)(?: por favor)?$/;
+const WAIT =/^(?:(?:si|ok) )?(?:(?:quiero|deseo) )?(?:(?:anotarme|anoteme|anotenme) )?(?:(?:en )?(?:la )?(?:lista de )?)?espera(?: por favor)?$|^(?:anotarme|anoteme|anotenme)(?: por favor)?$/;
 const STOP = /^(?:0|cancelar|cancela|ninguno|ninguna|no|no gracias|ya no|dejelo asi)(?: (?:por favor|gracias))*$/;
 
 /** «V-12.345.678», «cédula 12345678», «pasaporte AB123456». Cédula: 5 a 9 números; pasaporte: 5 a 15 caracteres. */
@@ -54,7 +59,7 @@ export function parseDocument(text: string): PatientDoc | null {
 }
 
 const NOT_NAME = new Set(("hola buenas buenos buen dia dias tardes noches si no gracias cita consulta turno quiero necesito quisiera deseo para hoy manana " +
-  "por favor ok que como cuando donde precio cuanto doctor doctora cancelar espera el").split(" "));
+  "por favor ok agendar reservar dale quecomo cuando donde precio cuanto doctor doctora cancelar espera el").split(" "));
 export function parseName(text: string): string | null {
   if (/[?¿\d@]/.test(text)) return null;
   const raw = String(text).replace(/\s+/g, " ").trim().replace(/[.,!]+$/g, "")
@@ -79,5 +84,6 @@ export function parseBooking(text: string, now: Date): BookingReply {
     name: parseName(text),
     doc: parseDocument(text),
     courtesy: isCourtesy(text),
+    go: GO.test(n),
   };
 }

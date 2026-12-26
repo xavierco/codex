@@ -76,6 +76,14 @@ async function reminded(o: Opts = {}) {
 }
 const say = (phone: string, text: string, o: { clinic?: string; id?: string; at?: Date } = {}) =>
   handleInbound(store, o.clinic ?? clinicA, { id: o.id ?? `m${++msg}`, phone, text, at: o.at });
+/** La pregunta «¿confirma que desea cancelar?» ya le llegó al paciente. */
+const delivered = () => sql("update wa_outbound set status='sent', sent_at=$1 where kind='ask_cancel' and status='queued'", [new Date().toISOString()]);
+/** Cancelación en dos pasos: pide cancelar, recibe la pregunta y contesta 1. */
+async function cancelar(phone: string, o: { clinic?: string; id?: string } = {}) {
+  await say(phone, "cancelar", o);
+  await delivered();
+  await say(phone, "1", { clinic: o.clinic });
+}
 const appt = async (id: string) => (await sql<{ status: string; cancel_reason: string | null }>("select status, cancel_reason from appointments where id=$1", [id]))[0];
 const acks = () => sql<{ kind: string; status: string; clinic_id: string; appointment_id: string; to_phone: string }>("select kind, status, clinic_id, appointment_id, to_phone from wa_outbound where kind like 'ack%' order by kind");
 const audits = (id: string) => sql<{ detail: string }>("select detail from audit_log where entity_id=$1", [id]);
@@ -137,10 +145,13 @@ describe("CANCELAR cancela", () => {
     const free = () => transaction((q) => assertFree(q, admin, r.start, new Date(r.start.getTime() + HOUR / 2)));
     await expect(free()).rejects.toThrow(/Choca/);
     await say(r.phone, "Cancelar la cita");
+    expect((await appt(r.a)).status).toBe(status);
+    await delivered();
+    await say(r.phone, "1");
     expect(await appt(r.a)).toEqual({ status: "Cancelada", cancel_reason: "Cancelada por el paciente (WhatsApp Web)" });
     await expect(free()).resolves.toBeUndefined();
     expect((await sql<{ status: string }>("select status from wa_outbound where kind='r2'"))[0].status).toBe("skipped");
-    expect((await inbound())[0]).toMatchObject({ action: "cancelled_wa", needs_review: true });
+    expect((await inbound()).map((i) => i.action)).toEqual(["ask_cancel", "cancelled_wa"]);
     const { sender } = await send();
     expect(sender.sent).toHaveLength(1);
     expect(sender.sent[0].text).toContain("quedó *cancelada*");
@@ -225,7 +236,7 @@ describe("no muta", () => {
     await bridge(clinicA);
     const old = await reminded({ ago: 20, hours: 48 });
     const last = await reminded({ phone: old.phone, patientId: old.patientId, ago: 1, kind: "r2", hours: 2 });
-    await say(old.phone, "cancelar");
+    await cancelar(old.phone);
     expect((await appt(old.a)).status).toBe("Pendiente");
     expect((await appt(last.a)).status).toBe("Cancelada");
   });
@@ -253,7 +264,7 @@ describe("idempotencia", () => {
   it("SI y luego CANCELAR cancela; después nada la resucita", async () => {
     await bridge(clinicA);
     const r = await reminded();
-    await say(r.phone, "si"); await say(r.phone, "cancelar"); await say(r.phone, "cancelar"); await say(r.phone, "si");
+    await say(r.phone, "si"); await cancelar(r.phone); await say(r.phone, "cancelar"); await say(r.phone, "si");
     expect((await appt(r.a)).status).toBe("Cancelada");
     expect((await acks()).map((a) => [a.kind, a.status])).toEqual([["ack_cancel", "queued"], ["ack_confirm", "skipped"]]);
     expect(await audits(r.a)).toHaveLength(2);
@@ -277,8 +288,9 @@ describe("reglas de envío de los acuses", () => {
     await say(r.phone, "no, BAJA");
     expect((await appt(r.a)).status).toBe("Pendiente");
     expect((await inbound())[0]).toMatchObject({ intent: "optout" });
-    await say(r.phone, "cancelar"); // la cita sí se puede cancelar, pero ya no se le escribe
-    expect((await appt(r.a)).status).toBe("Cancelada");
+    await say(r.phone, "cancelar"); // con BAJA no se le puede preguntar: lo ve una persona
+    expect((await appt(r.a)).status).toBe("Pendiente");
+    expect((await inbound()).at(-1)).toMatchObject({ action: "no_review", needs_review: true });
     expect(await acks()).toEqual([]);
   });
 });
@@ -287,7 +299,7 @@ describe("aislamiento entre consultorios", () => {
   it("el mismo teléfono en A y B: la respuesta al número de A no toca B", async () => {
     await bridge(clinicA); await bridge(clinicB);
     const a = await reminded({ phone: "584145556677" }); const b = await reminded({ clinic: clinicB, phone: "584145556677" });
-    await say(a.phone, "cancelar", { id: "same" });
+    await cancelar(a.phone, { id: "same" });
     expect((await appt(a.a)).status).toBe("Cancelada");
     expect((await appt(b.a)).status).toBe("Pendiente");
     expect((await acks()).map((x) => x.clinic_id)).toEqual([clinicA]);
@@ -319,6 +331,9 @@ describe("desde el socket de WhatsApp", () => {
     await upsert("viejo", 5 * 3600);
     expect((await appt(r.a)).status).toBe("Pendiente");
     await upsert("nuevo", 0);
+    expect((await appt(r.a)).status).toBe("Pendiente");
+    await delivered();
+    await upsert("segundo", 0);
     expect((await appt(r.a)).status).toBe("Cancelada");
     await mgr.shutdown();
   });
@@ -356,12 +371,16 @@ describe("cancelación en dos pasos", () => {
     expect((await send()).sender.sent[0].text).toContain("quedó *cancelada*");
   });
 
-  it.each(["CANCELAR", "cancelar cita", "Sí, cancelar", "si cancelar la cita"])("%j desde el inicio cancela sin preguntar", async (text) => {
+  it.each(["CANCELAR", "cancelar cita", "quiero cancelar mi cita", "Sí, cancelar", "si cancelar la cita"])("%j desde el inicio pregunta: nunca de golpe", async (text) => {
     await bridge(clinicA);
     const r = await reminded();
     await say(r.phone, text);
+    await say(r.phone, text); // insistir antes de que la pregunta salga tampoco cancela
+    expect((await appt(r.a)).status).toBe("Pendiente");
+    expect(await outbound("ask_cancel")).toMatchObject([{ status: "queued" }]);
+    await delivered();
+    await say(r.phone, "1");
     expect((await appt(r.a)).status).toBe("Cancelada");
-    expect(await outbound("ask_cancel")).toEqual([]);
   });
 
   it.each(["no puedo ir", "3", "cancelo", "no voy"])("%j no es explícito: pregunta", async (text) => {
@@ -552,7 +571,7 @@ describe("menú 1/2/3 tras «¿confirma que desea cancelar?»", () => {
 
 describe("modo prueba no toca la agenda", () => {
   it.each([
-    ["si", "sim_confirm"], ["no", "sim_ask_cancel"], ["CANCELAR", "sim_cancelled_wa"], ["sí, cancelar", "sim_cancelled_wa"],
+    ["si", "sim_confirm"], ["no", "sim_ask_cancel"], ["CANCELAR", "sim_ask_cancel"], ["sí, cancelar", "sim_ask_cancel"],
   ])("%j solo se anota como %s", async (text, action) => {
     for (const simulated of [true, false]) {
       await bridge(clinicA, { dry: true });
@@ -573,7 +592,8 @@ describe("modo prueba no toca la agenda", () => {
     await say(r.phone, "no"); await say(r.phone, "no");
     await say(r.phone, "cancelar");
     expect((await appt(r.a)).status).toBe("Pendiente");
-    expect((await inbound()).map((i) => i.action)).toEqual(["sim_ask_cancel", "sim_kept_wa", "sim_cancelled_wa"]);
+    await say(r.phone, "cancelar"); // la anterior ya se había resuelto: primero preguntó otra vez
+    expect((await inbound()).map((i) => i.action)).toEqual(["sim_ask_cancel", "sim_kept_wa", "sim_ask_cancel", "sim_cancelled_wa"]);
     expect((await send()).sender.sent).toHaveLength(0);
   });
   it("una pregunta simulada no cuenta al pasar a envío real", async () => {
@@ -598,11 +618,15 @@ describe("chat manual de recepción", () => {
     expect(await outbound("ask_cancel")).toEqual([]);
     expect((await inbound()).find((i) => i.intent !== "manual")).toMatchObject({ action: "manual_hold", needs_review: true });
   });
-  it("CANCELAR explícito sigue cancelando, y BAJA sigue activa", async () => {
+  it("CANCELAR explícito se sigue atendiendo en dos pasos, y BAJA sigue activa", async () => {
     await bridge(clinicA);
     const r = await reminded();
     await manual(r.phone);
+    await new Promise((done) => setTimeout(done, 5));
     await say(r.phone, "cancelar");
+    expect((await appt(r.a)).status).toBe("Pendiente");
+    await delivered();
+    await say(r.phone, "1"); // la pregunta es posterior al chat manual: el 1 la contesta
     expect((await appt(r.a)).status).toBe("Cancelada");
     await say(r.phone, "BAJA");
     expect(await sql("select phone from wa_optout")).toEqual([{ phone: r.phone }]);
