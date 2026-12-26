@@ -280,3 +280,83 @@ export function repitePaso(nuevo: string, dados: string[]): boolean {
     return comunes / (a.size + b.size - comunes) >= 0.6 || (menor >= 2 && comunes === menor && mayor - menor <= 2);
   });
 }
+
+// Estado de la plataforma. Solo cuenta el mensaje entero: «tengo un problema con…» o «no me deja cobrar» no encajan.
+const SUJ = "(?:(?:(?:la|el) )?(?:plataforma|app|aplicacion|pagina|web|sistema|servidor|servicio)|citadent)";
+const PANTALLA = "(?:(?:(?:la|el|los|las) )?(?:agenda|caja|pacientes|cobros|gastos|papeleo|reportes|ajustes|usuarios|tasa(?: bcv)?|correo|respaldos?))";
+const CUANDO = "(?: (?:recientemente|ultimamente|recientes?|hoy|ayer|anoche|anteayer|ahora(?: mismo)?|antes|hace poco|hace rato|esta (?:semana|manana|tarde|noche)|(?:en )?estos dias|(?:en )?los ultimos dias|la semana pasada|(?:el |este )?(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo|fin de semana)))*";
+const PROB = "(?:problemas|fallas|fallos|errores|inconvenientes|caidas|interrupciones|averias|incidencias|incidentes|problema|falla|fallo|error|inconveniente|caida|interrupcion|averia|incidencia|incidente)";
+const PLURAL = /\b(problemas|fallas|fallos|errores|inconvenientes|caidas|interrupciones|averias|incidencias|incidentes)\b/;
+const HAY = "(?:hay|hubo|ha habido|tienen|tienes|tuvieron|han tenido|estan teniendo|existen?|se (?:ha |han )?(?:reportado|registrado|presentado)|se (?:registro|registraron|presento|presentaron|reporto|reportaron))";
+const ALGUN = "(?:algun|alguna|algunos|algunas)";
+const todo = (patron: string) => new RegExp(`^${patron}$`);
+const CAIDA = [
+  todo(`(?:se )?(?:ha )?(?:cayo|caid[oa]|(?:esta|estuvo|estaba|sigue) caid[oa])(?: (?:${SUJ}|esto|todo))?${CUANDO}`),
+  todo(`(?:${SUJ}|esto|todo) (?:se (?:ha )?(?:cayo|caido)|(?:esta|estuvo|estaba|sigue) caid[oa])${CUANDO}`),
+];
+const FUNCIONA = [
+  todo(`(?:(?:${SUJ}|todo|esto) )?(?:esta )?(?:funciona|funcionando)(?: (?:todo|esto))?(?: (?:bien|correctamente|normal|normalmente|ok))?(?: ${SUJ})?${CUANDO}`),
+  todo(`${SUJ} (?:esta )?(?:bien|operativ[oa]|en linea|arriba|ok|normal)${CUANDO}`),
+];
+const COMO = todo(`(?:como (?:esta|anda|va|sigue)|(?:cual es el )?estado (?:de|del))(?: (?:de )?)?(?: )?${SUJ}${CUANDO}`);
+
+export type PreguntaEstado = "problema" | "caida" | "funciona" | "como";
+
+/** «¿Algún problema recientemente?», «¿está caído?», «¿funciona bien?». Se contesta con el registro, nunca con la IA. */
+export function preguntaEstado(texto: string): PreguntaEstado | null {
+  const pregunta = /[¿?]/.test(texto);
+  const q = normalizar(texto)
+    .replace(/^(?:(?:hola|buenas|buenos dias|buenas tardes|buenas noches|oye|disculpa|disculpe|doctora|una consulta|consulta|una pregunta) )+/, "")
+    .replace(/(?: (?:por favor|gracias|doctora))+$/, "");
+  if (CAIDA.some((r) => r.test(q))) return "caida";
+  if (COMO.test(q)) return "como";
+  // «Funciona bien» sin signos puede ser que lo confirma: tiene que preguntarlo.
+  if (pregunta && FUNCIONA.some((r) => r.test(q))) return "funciona";
+  const con = new RegExp(`^${HAY} (?:(?:${ALGUN}|un|una) )?${PROB}(?: (?:con|en|de) (${SUJ}|${PANTALLA}))?${CUANDO}$`).exec(q);
+  if (con) {
+    // «Hay un error» sin preguntar es contar una falla.
+    const general = !con[1] || new RegExp(`^${SUJ}$`).test(con[1]);
+    return pregunta || (general && (PLURAL.test(q) || new RegExp(`\\b${ALGUN}\\b`).test(q))) ? "problema" : null;
+  }
+  if (todo(`${ALGUN} ${PROB}(?: (?:con|en|de) ${SUJ})?${CUANDO}`).test(q)) return "problema";
+  if (todo(`${PROB} (?:recientes?|recientemente|ultimamente)(?: (?:con|en|de) ${SUJ})?`).test(q)) return "problema";
+  if (!pregunta) return null;
+  if (todo(`${PROB}(?: (?:con|en|de) ${SUJ})?${CUANDO}`).test(q)) return "problema";
+  if (todo(`(?:(?:${SUJ}|algo) )?(?:esta |estan |ha |a )?(?:fallando|fallado|fallo)(?: algo)?(?: ${SUJ})?${CUANDO}`).test(q)) return "problema";
+  return null;
+}
+
+// Cierres naturales. Todo el mensaje tiene que ser despedida: con «pero», «menos» o cualquier otra cosa ya no lo es.
+const ADIOS_TROZO = "(?:no|ninguno|ninguna|ningun problema|nada(?: mas)?|(?:si )?(?:eso |ya )?(?:es|era|seria) todo|(?:era )?solo eso|todo (?:esta )?(?:bien|en orden|perfecto|ok|excelente|claro)|estamos bien|estoy bien|(?:por )?(?:ahora|el momento)(?: no)?|de momento|(?:muchas |mil )?gracias(?: por (?:todo|la ayuda|la atencion|tu ayuda))?|muy amable|listo|ok|okay|okey|vale|perfecto|excelente|genial|chevere|fino|muy bien|bien|super|dale|ya|tranquil[oa]|no hace falta|no necesito (?:nada(?: mas)?|mas nada)|hasta (?:luego|manana|pronto)|chao|adios|nos vemos|feliz (?:dia|tarde|noche)|que (?:estes|tengas) (?:un |una )?(?:buen|buena|feliz) (?:dia|tarde|noche)|igualmente|saludos)";
+const ADIOS = new RegExp(`^${ADIOS_TROZO}(?: (?:y )?${ADIOS_TROZO})*$`);
+/** «Gracias», «ok» o «no» a secas no bastan: hace falta algo que dé por terminado. */
+const TERMINA = /\b(ninguno|ninguna|ningun problema|nada mas|(?:es|era|seria) todo|solo eso|todo (?:esta )?(?:bien|en orden|perfecto|ok|excelente|claro)|por ahora|por el momento|de momento|perfecto|excelente|genial|chevere|hasta (?:luego|manana|pronto)|chao|adios|nos vemos|feliz (?:dia|tarde|noche)|no hace falta|no necesito)\b|\b(no|listo|ok|okay|okey|vale|ya|dale|bien)\b.*\bgracias\b|^nada$/;
+
+export function esCierreNatural(texto: string): boolean {
+  const q = normalizar(texto);
+  return !/[¿?]/.test(texto) && ADIOS.test(q) && TERMINA.test(q);
+}
+
+/** ¿Lo último que se preguntó espera una respuesta concreta? «¿Algo más?» o «¿qué necesitas?» no. */
+export function preguntaPendiente(ultima: string): boolean {
+  const u = ultima.match(/¿[^¿?]*\?/g)?.at(-1);
+  return Boolean(u) && !/(te ayudo (con|en) (algo|alguna otra cosa)|en que (mas )?(te )?(puedo )?ayud|te puedo ayudar|algo mas|alguna otra (duda|cosa|pregunta|consulta)|que te gustaria|que necesitas|como te ayudo)/.test(normalizar(u!));
+}
+
+/** Frases que afirman o niegan cómo está o estuvo la plataforma: eso solo lo dice el registro. */
+const AFIRMA_ESTADO =
+  /\bno (tengo|veo|encuentro|me consta|consta|se ha registrado|se han registrado|se registra|se registran)( (registro|constancia|reportes?))?( de)?( (ningun|ninguna|algun|alguna))? (problemas?|fallas?|fallos?|caidas?|inconvenientes?|interrupciones?|incidencias?)\b|\bno hay (registros? de |ningun |ninguna )(problemas?|fallas?|fallos?|caidas?|inconvenientes?|interrupciones?|incidencias?)\b|\bno hay (problemas|fallas|fallos|caidas|interrupciones|incidencias)\b|\b(no )?(ha habido|hubo|se presentaron|hemos tenido) (\w+ )?(problemas?|fallas?|caidas?|interrupciones?|incidencias?)\b|\b(la plataforma|el sistema|el servidor|la app|la aplicacion|citadent|el servicio)( (esta|estuvo|sigue|ha estado))? (funcionando|funciona|caid[oa]|operativ[oa]|sin problemas|bien|normal)\b|\btodo (esta )?(funcionando|funciona) (bien|correctamente|con normalidad)\b/;
+
+/** Quita esas frases de una respuesta de la IA, línea por línea. */
+export function sinAfirmarEstado(respuesta: string): string {
+  return respuesta
+    .split("\n")
+    .map((linea) =>
+      linea
+        .split(/(?<=[.!?])\s+/)
+        .filter((f) => f.includes("¿") || /^\W*si\b/i.test(f) || !AFIRMA_ESTADO.test(normalizar(f)))
+        .join(" "),
+    )
+    .filter((linea) => linea.replace(/^\d+[.)]\s*/, "").trim())
+    .join("\n");
+}

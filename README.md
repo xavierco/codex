@@ -126,6 +126,7 @@ La asistente de Citadent (IA) contesta con la guía de la app y, si no lo resuel
 - Al abrir el chat de soporte se revisa la instalación sin IA ni gasto: servidor y base, guardado, tasa BCV, correo, copia de seguridad, versión de la pantalla y fallas recientes de esa persona. Si algo falla abre **una** solicitud (máximo 5 automáticas al día por consultorio). «Revisar de nuevo» repite la revisión.
 - La tabla `fallas` guarda tipo, pantalla (sin ids ni parámetros), código, versión y veces; nunca el mensaje del error ni datos escritos. Se borra a los 90 días y no entra en la copia de seguridad.
 - Fallas conocidas: `src/lib/support/conocidas.ts`. Al publicar una corrección, sube `version` en `package.json` y anota `desde`.
+- «¿Algún problema recientemente?», «¿está caído?» o «¿funciona bien?» se contestan con la revisión de ese momento y las fallas de los últimos 7 días que esa persona puede conocer, sin IA ni gastar consulta. La IA tiene la instrucción de no afirmar ni negar fallas, y el código quita esas frases si las escribe.
 - Estado en JSON, solo lectura y sin puertos: `docker exec <contenedor> node scripts/estado.mjs`.
 
 ## Recuperar la cuenta por correo (Resend)

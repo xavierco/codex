@@ -101,6 +101,8 @@ describe("la lista de médicos", () => {
     await expect(alta(dueno, { name: "Dr. X", specialty: "Magia" })).rejects.toThrow("especialidad");
     await expect(alta(dueno, { name: "Dr. Raro", specialty: "Otra", other: " " })).rejects.toThrow("especialidad");
     orto = await alta(dueno, { name: "Dr. Orto", specialty: "Ortodoncia" });
+    // La base de prueba anota la hora al milisegundo: dos altas seguidas pueden empatar y el desempate es por id.
+    await sql("update doctors set created_at = created_at - interval '1 second' where id=$1", [orto]);
     endo = await alta(dueno, { name: "Dra. Endo", specialty: "Otra", other: "Estética" });
     await updateDoctor(dueno, endo, { name: "Dra. Endo", specialty: "Endodoncia", access: "asistencial" });
     expect((await medicos(dueno)).map((m) => [m.nombre, m.especialidad])).toEqual([["Dra. Dueña", ""], ["Dr. Orto", "Ortodoncia"], ["Dra. Endo", "Endodoncia"]]);

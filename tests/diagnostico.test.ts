@@ -107,11 +107,13 @@ describe("registro de fallas", () => {
     await revisarA(dentista);
     const todo = JSON.stringify([await fallas(), await sql("select * from support_tickets"), await sql("select * from audit_log")]);
     expect(todo).not.toMatch(/zulay|pruebaficticia|patients/i);
-    expect((await fallas()).map((f) => [f.tipo, f.ruta, f.codigo, f.clinic_id])).toEqual([
-      ["servidor", "/pacientes/[id]", "Error", dentista.clinicId],
-      ["servidor", "/pacientes/[id]", "Error", ""],
+    // Sin fijar el orden: la base de prueba anota la hora al milisegundo y puede empatar.
+    const anotadas = (await fallas()).map((f) => [f.tipo, f.ruta, f.codigo, f.clinic_id].join("|")).sort();
+    expect(anotadas).toEqual([
       ["pantalla", "/pacientes/[id]", "RangeError", dentista.clinicId],
-    ]);
+      ["servidor", "/pacientes/[id]", "Error", ""],
+      ["servidor", "/pacientes/[id]", "Error", dentista.clinicId],
+    ].map((f) => f.join("|")).sort());
   });
   it("un aviso para la persona o un salto de Next no son fallas; una versión vieja se anota como tal", async () => {
     await anotarErrorDeServidor(new UserError("Esa hora está ocupada."), { headers: {} }, { routePath: "/agenda" });
@@ -372,7 +374,7 @@ describe("estado de la instalación", () => {
     const r = (await mesa({ accion: "estado" })) as Awaited<ReturnType<typeof estadoInstalacion>>;
     expect(r.version).toBe(VERSION);
     expect(r.revisiones).toEqual({ base: "bien", archivos: "bien", tasa: "bien", correo: "apagado", respaldo: "apagado" });
-    expect(r.fallas).toMatchObject([
+    expect([...(r.fallas as { tipo: string }[])].sort((a, b) => b.tipo.localeCompare(a.tipo))).toMatchObject([
       { tipo: "tasa", codigo: "UNABLE_TO_VERIFY_LEAF_SIGNATURE", veces: 1, conocida: "No se puede leer la tasa: certificado del BCV", corregida: false },
       { tipo: "pantalla", ruta: "/caja", codigo: "TypeError", veces: 2 },
     ]);

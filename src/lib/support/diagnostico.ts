@@ -8,12 +8,13 @@ import { audit, newId, type User } from "@/lib/core";
 import { sql, transaction } from "@/lib/db";
 import { codigoDe, rutaDe, VERSION } from "@/lib/fallas";
 import { CONTACTO, correoActivo } from "@/lib/mail";
-import { puede } from "@/lib/permisos";
+import { PERMISOS, puede, type Clave } from "@/lib/permisos";
 import { rateFor, updateRate } from "@/lib/rates";
-import { dateKey } from "@/lib/time";
+import { addDays, dateKey, formatDay, formatTime } from "@/lib/time";
 import { version } from "@/lib/version";
 import { conocidaDe, yaCorregida } from "./conocidas";
 import { contextoDe } from "./contexto";
+import type { PreguntaEstado } from "./preguntas";
 
 export type Estado = "bien" | "mal" | "apagado" | "sin_comprobar";
 export type Revision = { id: string; nombre: string; estado: Estado };
@@ -76,7 +77,7 @@ export const olvidarIntentoTasa = () => void (ultimoIntentoTasa = 0);
 async function revisiones(user: User, v: unknown, traerTasa: () => Promise<unknown>): Promise<{ lista: Revision[]; tasaArreglada: boolean }> {
   let tasaArreglada = false;
   const lista = await Promise.all([
-    revisar("version", async () => (version() === "dev" ? "bien" : typeof v !== "string" || !v ? "sin_comprobar" : v === version() ? "bien" : "mal")),
+    ...(v === null ? [] : [revisar("version", async () => (version() === "dev" ? "bien" : typeof v !== "string" || !v ? "sin_comprobar" : v === version() ? "bien" : "mal"))]),
     revisar("base", async () => {
       await sql("insert into latido (id, at, dato) values (1, now(), ''::bytea) on conflict (id) do update set at=now()");
       return "bien";
@@ -234,6 +235,118 @@ export async function diagnosticar(user: User, { v, chatId = null, traerTasa = u
   };
 }
 
+export type Registro = {
+  nombre: string;
+  /** Nombre de la pantalla, si la falla es de una. */
+  pantalla?: string;
+  veces: number;
+  ultima: Date;
+  estado: "corregida" | "revisando" | "no_repetida";
+};
+
+const DIAS_HISTORIA = 7;
+const SERVICIOS: Record<string, string> = {
+  tasa: "la tasa del BCV", correo: "el correo", respaldo: "la copia de seguridad", soporte: "el chat de soporte", base: "la base de datos",
+};
+
+/** Lo que esta persona puede saber de la última semana: lo suyo, lo de su consultorio y lo general. Nunca de quién fue. */
+export async function registroReciente(user: User): Promise<Registro[]> {
+  const filas = await sql<Anotada & { veces: number; ultima: Date; propia: boolean }>(
+    `select tipo, ruta, codigo, version, user_id = $2 as propia, sum(veces)::int as veces, max(ultima) as ultima from fallas
+     where clinic_id in ($1, '') and tipo <> 'version' and ultima > now() - interval '${DIAS_HISTORIA} days'
+     group by tipo, ruta, codigo, version, user_id = $2`,
+    [user.clinicId, user.id],
+  );
+  const solicitudes = await sql<{ falla: string; abierta: boolean; resuelta_at: Date | null }>(
+    `select falla, status <> 'resuelto' as abierta, resolved_at as resuelta_at from support_tickets
+     where clinic_id=$1 and falla is not null and (status <> 'resuelto' or resolved_at > now() - interval '${DIAS_HISTORIA} days')`,
+    [user.clinicId],
+  );
+  const puedeVer = (f: (typeof filas)[number]) =>
+    f.tipo === "tasa" ? puede(user, "fetchRateAction")
+      : f.tipo === "respaldo" ? puede(user, "uploadLogoAction")
+        : f.propia || !(f.ruta in PERMISOS) || puede(user, f.ruta as Clave);
+  const grupos = new Map<string, Registro & { claves: Set<string>; corregidas: boolean }>();
+  for (const f of filas.filter(puedeVer)) {
+    const pantalla = f.ruta && f.ruta !== "otra" ? contextoDe(f.ruta, null).pantalla : undefined;
+    const nombre = SERVICIOS[f.tipo] ?? (pantalla ? `la pantalla «${pantalla}»` : f.ruta.startsWith("/api/") ? "una descarga o un servicio de la app" : "una pantalla");
+    const g = grupos.get(nombre) ?? { nombre, pantalla: SERVICIOS[f.tipo] ? undefined : pantalla, veces: 0, ultima: new Date(0), estado: "no_repetida" as const, claves: new Set<string>(), corregidas: true };
+    g.veces += f.veces;
+    if (new Date(f.ultima) > g.ultima) g.ultima = new Date(f.ultima);
+    g.claves.add(f.tipo).add(`${f.tipo}:${f.ruta}:${f.codigo}`);
+    g.corregidas &&= yaCorregida(conocidaDe(f), f.version, VERSION);
+    grupos.set(nombre, g);
+  }
+  return [...grupos.values()]
+    .map(({ claves, corregidas, ...g }) => {
+      const suyas = solicitudes.filter((s) => claves.has(s.falla));
+      // Corregida solo si lo dice la base de conocidas o la solicitud se resolvió después de la última vez.
+      const resuelta = corregidas || suyas.some((s) => !s.abierta && s.resuelta_at && new Date(s.resuelta_at) >= g.ultima);
+      return { ...g, estado: resuelta ? ("corregida" as const) : suyas.some((s) => s.abierta) ? ("revisando" as const) : ("no_repetida" as const) };
+    })
+    .sort((a, b) => b.ultima.getTime() - a.ultima.getTime() || a.nombre.localeCompare(b.nombre));
+}
+
+export function cuando(fecha: Date, ahora: Date = new Date()): string {
+  const dia = dateKey(fecha);
+  const hoy = dateKey(ahora);
+  return `${dia === hoy ? "hoy" : dia === addDays(hoy, -1) ? "ayer" : `el ${formatDay(dia).replace(",", "")}`} a las ${formatTime(fecha)}`;
+}
+
+const VECES = ["", "una vez", "dos veces", "tres veces"];
+const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+export function lineaDe(r: Registro): string {
+  const veces = VECES[r.veces] ?? `${r.veces} veces`;
+  const estado = r.estado === "corregida" ? "Ya está corregido." : r.estado === "revisando" ? "Lo estamos revisando." : "No se ha repetido desde entonces.";
+  return `${mayuscula(r.nombre)}: falló ${veces}, ${r.veces > 1 ? "la última " : ""}${cuando(r.ultima).replace(/\.$/, "")}. ${estado}`;
+}
+
+/** «Desde el 25 de diciembre…» mientras el registro lleve menos de una semana instalado. */
+async function periodo(): Promise<string> {
+  const [m] = await sql<{ applied_at: Date }>("select applied_at from schema_migrations where name='027_fallas.sql' and applied_at > now() - interval '7 days'");
+  return m ? `Desde el ${formatDay(dateKey(new Date(m.applied_at))).replace(",", "")}, cuando empezó el registro,` : "En los últimos 7 días";
+}
+
+/** «¿Algún problema recientemente?»: la revisión de ahora más el registro. Sin IA. */
+export async function estadoParaChat(user: User, chatId: string, tipo: PreguntaEstado, traerTasa: () => Promise<unknown> = updateRate): Promise<string> {
+  const { lista: revisadas, tasaArreglada } = await revisiones(user, null, traerTasa);
+  const malas = revisadas.filter((r) => r.estado === "mal");
+  const sinComprobar = revisadas.filter((r) => r.estado === "sin_comprobar").map((r) => r.nombre);
+  // Lo que falla ahora queda reportado igual que al abrir el chat (una solicitud por falla).
+  const reportes: (Reporte | null)[] = [];
+  for (const r of malas) reportes.push(await reportar(user, { clave: r.id, nombre: r.nombre }, chatId));
+
+  const registro = await conTope(registroReciente(user), TOPE_MS).catch(() => null);
+  const desde = await periodo().catch(() => "En los últimos 7 días");
+  if (!registro) sinComprobar.push("el registro de fallas");
+  const nada = registro?.length === 0;
+  const limpio = `${desde} tu consultorio no tiene fallas registradas`;
+  const partes: string[] = [];
+  if (!malas.length && !sinComprobar.length && nada) {
+    if (tipo === "problema") partes.push(`No. ${limpio} y ahora todo funciona.`);
+    else partes.push(`${tipo === "funciona" ? "Sí. " : ""}Ahora todo funciona. ${limpio}.`);
+    // Si la app no abrió, el registro no pudo anotarlo: no se niega.
+    if (tipo === "caida") partes.push("Si la app no abrió en algún momento, eso no queda en el registro: dime a qué hora fue.");
+  } else {
+    if (malas.length) {
+      partes.push(`Ahora mismo no está funcionando bien ${lista(malas.map((r) => r.nombre))}.`);
+      partes.push(reportes.every(Boolean) ? "Lo estamos revisando." : `No pude registrar la solicitud; si te afecta, escribe a ${CONTACTO}.`);
+    }
+    if (sinComprobar.length) partes.push(`${malas.length ? "Tampoco" : "Ahora no"} pude comprobar ${lista(sinComprobar)}.`);
+    if (!malas.length && !sinComprobar.length) partes.push("Ahora todo funciona.");
+    if (tasaArreglada) partes.push("La tasa BCV estaba atrasada y ya la actualicé.");
+    if (nada) partes.push(`${limpio}.`);
+  }
+  const lineas = [partes.join(" ")];
+  if (registro?.length) {
+    lineas.push(`${desde} se registró:`, ...registro.slice(0, 3).map(lineaDe));
+    if (registro.length > 3) lineas.push(`Y ${registro.length - 3} más.`);
+  }
+  lineas.push("¿Te ayudo con algo más?");
+  return lineas.join("\n");
+}
+
 /** Sin sesión: solo lo general. No dice nada del consultorio ni de ningún usuario. */
 export async function diagnosticoPublico(): Promise<{ texto: string; estado: Diagnostico["estado"] }> {
   const base = await revisar("base", async () => (await sql("select 1"), "bien"), { alFallar: "mal" });
@@ -264,7 +377,7 @@ export async function estadoInstalacion() {
   ]);
   const filas = await sql<{ tipo: string; ruta: string; codigo: string; version: string; veces: number; primera: Date; ultima: Date }>(
     `select tipo, ruta, codigo, version, sum(veces)::int as veces, min(primera) as primera, max(ultima) as ultima from fallas
-     group by tipo, ruta, codigo, version order by max(ultima) desc limit 200`,
+     group by tipo, ruta, codigo, version order by max(ultima) desc, tipo, ruta, codigo limit 200`,
   ).catch(() => null);
   return {
     version: VERSION,

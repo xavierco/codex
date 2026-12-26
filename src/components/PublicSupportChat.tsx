@@ -1,5 +1,6 @@
 "use client";
 
+import MuelaSoporte from "@/components/MuelaSoporte";
 import { usePathname } from "next/navigation";
 import { useRecogido } from "./useRecogido";
 import { flushSync } from "react-dom";
@@ -127,9 +128,7 @@ export default function PublicSupportChat({ pista = null, guia = [], contacto }:
         aria-controls={abierto ? panelId : undefined}
         onClick={() => (abierto ? cerrar() : setAbierto(true))}
       >
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
-          <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12Z" />
-        </svg>
+        <MuelaSoporte />
         Soporte 24/7
       </button>
 
@@ -143,12 +142,15 @@ export default function PublicSupportChat({ pista = null, guia = [], contacto }:
           onKeyDown={(e) => e.key === "Escape" && cerrar()}
         >
           <header className="support-head">
-            <h2 id={tituloId}>Soporte 24/7</h2>
+            <h2 id={tituloId} className="support-titulo"><MuelaSoporte />Soporte 24/7</h2>
             <button type="button" className="button ghost" onClick={cerrar}>
               Cerrar
             </button>
           </header>
-          <p className="notice warn support-aviso">Responde una IA. No escribas contraseñas, códigos ni datos de pacientes.</p>
+          <details className="notice warn support-aviso">
+            <summary>Responde una IA. No escribas claves, códigos ni datos de pacientes. <span className="ver-mas">Ver más</span><span className="ver-menos">Ver menos</span></summary>
+            <p>No escribas contraseñas, códigos ni datos de pacientes. Tapamos las claves y los códigos, pero es mejor no ponerlos.</p>
+          </details>
           {pista && <DeviceHint texto={pista} />}
           <ul ref={listaRef} className="support-list" aria-live="polite">
             {[{ de: "ayuda" as const, texto: bienvenida }, ...mensajes].map((m, i) => (

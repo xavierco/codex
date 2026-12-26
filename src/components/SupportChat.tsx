@@ -1,5 +1,6 @@
 "use client";
 
+import MuelaSoporte from "@/components/MuelaSoporte";
 import { useRecogido } from "./useRecogido";
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
@@ -496,9 +497,7 @@ export default function SupportChat({ usuario, nombre, v }: { usuario: string; n
         aria-controls={abierto ? panelId : undefined}
         onClick={() => (abierto ? cerrar() : abrir(true))}
       >
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
-          <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12Z" />
-        </svg>
+        <MuelaSoporte />
         Soporte 24/7
         {sinLeer > 0 && <span className="support-badge" aria-label={`${sinLeer} sin leer`}>{sinLeer}</span>}
       </button>
@@ -533,15 +532,16 @@ export default function SupportChat({ usuario, nombre, v }: { usuario: string; n
           onKeyDown={onPanelKeyDown}
         >
           <header className="support-head">
-            <h2 id={tituloId}>Soporte 24/7</h2>
+            <h2 id={tituloId} className="support-titulo"><MuelaSoporte />Soporte 24/7</h2>
             <button type="button" className="button ghost" onClick={cerrar}>
               Cerrar
             </button>
           </header>
 
-          <p className="notice warn support-aviso">
-            Responde una IA. No escribas nombres ni datos de pacientes. Ocultamos cédulas y teléfonos, pero es mejor no ponerlos.
-          </p>
+          <details className="notice warn support-aviso">
+            <summary>Responde una IA. No escribas datos de pacientes. <span className="ver-mas">Ver más</span><span className="ver-menos">Ver menos</span></summary>
+            <p>No escribas nombres ni datos de pacientes. Ocultamos cédulas y teléfonos, pero es mejor no ponerlos.</p>
+          </details>
           {caso && (
             <p className="support-estado" role="status">
               Solicitud n.º {caso.numero} · <strong>{caso.estado}</strong> · {caso.hora}

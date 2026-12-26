@@ -317,7 +317,7 @@ describe("escalado a soporte avanzado", () => {
     const pedir = (body: unknown) => postMensaje(new Request("http://localhost/api/soporte/mensaje", { method: "POST", headers: { "content-type": "application/json", "user-agent": "Mozilla/5.0 (Windows NT 10.0) Gecko/20100101 Firefox/130.0" }, body: JSON.stringify(body) }));
     const r = (await (await pedir({ texto: "no abre el papeleo desde hoy", pantalla: "/papeleo" })).json()) as { chatId: string };
     await pedir({ chatId: r.chatId, texto: "sigue igual", pantalla: "/papeleo", codigo: "3141592653" });
-    expect(await resumen()).toMatch(/^Chat abierto en: Papeleo · Navegador: Firefox 130 \(Windows\) · Citadent 0\.10\.0 · Hora: [^·]+ · Último error: 3141592653\n/);
+    expect(await resumen()).toMatch(/^Chat abierto en: Papeleo · Navegador: Firefox 130 \(Windows\) · Citadent 0\.10\.1 · Hora: [^·]+ · Último error: 3141592653\n/);
     expect(contextoDe("/", null, "Paciente Juan <x>").error).toBeUndefined();
   });
 
@@ -479,7 +479,7 @@ describe("saludo", () => {
   it("avisa en los dos chats que responde una IA", () => {
     for (const archivo of ["SupportChat.tsx", "PublicSupportChat.tsx"]) {
       const fuente = readFileSync(`src/components/${archivo}`, "utf8");
-      expect(fuente).toMatch(/support-aviso">\s*Responde una IA\./);
+      expect(fuente).toMatch(/<details className="notice warn support-aviso">\s*<summary>Responde una IA\./);
     }
     for (const texto of [SOY_IA, SOY_IA_PUBLICO]) expect(texto).toMatch(/^Soy una IA, la asistente de Citadent\./);
   });
