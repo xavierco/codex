@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createChargeAction } from "@/app/money-actions";
 import ChargeForm from "@/components/ChargeForm";
+import { activeBranches } from "@/lib/branches";
 import { listServices } from "@/lib/billing";
 import { elegibles, medicoDeHoy, medicos } from "@/lib/doctors";
 import { formatPhone, getPatient, searchPatients } from "@/lib/patients";
@@ -45,6 +46,7 @@ export default async function NewChargePage({ searchParams }: { searchParams: Pr
       <ChargeForm
         medicos={elegibles(await medicos(user), delDia)}
         medico={delDia}
+        sedes={(await activeBranches(user)).map((b) => ({ id: b.id, name: b.name }))}
         action={createChargeAction}
         patientId={patient.id}
         today={today}

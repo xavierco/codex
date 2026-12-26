@@ -36,13 +36,20 @@ async function fileBytes(form: FormData): Promise<Uint8Array | undefined> {
   return new Uint8Array(await file.arrayBuffer());
 }
 
-const payment = (form: FormData): PaymentInput => ({
-  method: text(form, "method"),
-  amount: text(form, "amount"),
-  rate: text(form, "rate"),
-  date: text(form, "date"),
-  reference: text(form, "reference"),
-});
+/** Con «split_total» el formulario viene dividido: un method, amount y reference por tramo. */
+function payment(form: FormData): PaymentInput {
+  const amounts = form.getAll("amount").map(String);
+  const references = form.getAll("reference").map(String);
+  const tramos = form.getAll("method").map((method, i) => ({ method: String(method), amount: amounts[i] ?? "", reference: references[i] ?? "" }));
+  const mixto = form.has("split_total");
+  return {
+    ...(tramos[0] ?? { method: "", amount: "", reference: "" }),
+    rate: text(form, "rate"),
+    date: text(form, "date"),
+    branchId: text(form, "branch_id") || undefined,
+    ...(mixto ? { tramos, total: text(form, "split_total") } : {}),
+  };
+}
 
 export async function saveRateAction(_: FormState, form: FormData): Promise<FormState> {
   return run("saveRateAction", (user) => saveRate(user, text(form, "rate_date"), text(form, "rate")), "Tasa guardada.", "/caja");

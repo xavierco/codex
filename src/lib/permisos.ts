@@ -45,6 +45,9 @@ export const PERMISOS = {
   "/caja": "caja",
   "/caja/cobrar": "caja",
   "/caja/cobros/[id]": "caja",
+  "/caja/arqueo": "dueno",
+  "/pacientes/[id]/presupuestos": "caja",
+  "/pacientes/[id]/presupuestos/[plan]": "caja",
   "/caja/gastos": "dueno",
   "/citas/[id]": "equipo",
   "/citas/nueva": "equipo",
@@ -145,6 +148,17 @@ export const PERMISOS = {
   invoiceAction: "caja",
   voidAction: "dueno",
   addExpenseAction: "dueno",
+  cerrarCajaAction: "dueno",
+
+  // Acciones: presupuestos
+  createBudgetAction: "caja",
+  addBudgetItemAction: "caja",
+  removeBudgetItemAction: "caja",
+  assignBudgetItemAction: "caja",
+  addStageAction: "caja",
+  updateStageAction: "caja",
+  moveStageAction: "caja",
+  archiveBudgetAction: "caja",
 
   // Acciones: ajustes y papeleo
   addAssistantAction: "dueno",
@@ -192,6 +206,8 @@ export const PERMISOS = {
   "GET /api/agenda/disponibilidad": "equipo",
   "GET /api/clinica/logo": "equipo",
   "GET /api/clinic/branches": "equipo",
+  "GET /api/caja/arqueo": "dueno",
+  "POST /api/caja/arqueo": "dueno",
   "POST /api/clinic/branches": "dueno",
   "PATCH /api/clinic/branches/[id]": "dueno",
   "DELETE /api/clinic/branches/[id]": "dueno",

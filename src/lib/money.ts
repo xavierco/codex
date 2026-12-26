@@ -61,3 +61,7 @@ export const enUsd = (cents: number, currency: Currency, rate: string) => (curre
 export const saldoDe = (total: number, pagado: number) => (total - pagado <= 2 ? 0 : total - pagado);
 /** Por el mismo redondeo, un pago puede pasarse del saldo hasta 6 céntimos. */
 export const seExcede = (pago: number, saldo: number) => pago > saldo + 6;
+/** Pago mixto: los tramos deben sumar el total, con el mismo margen de redondeo de la tasa. */
+export const cuadra = (suma: number, total: number) => Math.abs(suma - total) <= 6;
+/** Céntimos como se escriben en un formulario: «1234,50». */
+export const aCampo = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");

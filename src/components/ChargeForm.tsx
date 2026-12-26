@@ -21,9 +21,10 @@ type Props = {
   bill: { name: string; id: string; address: string };
   medicos: Medico[];
   medico: string | null;
+  sedes?: { id: string; name: string }[];
 };
 
-export default function ChargeForm({ action, patientId, today, tasa, services, bill, medicos, medico }: Props) {
+export default function ChargeForm({ action, patientId, today, tasa, services, bill, medicos, medico, sedes }: Props) {
   const [elegido, setElegido] = useState(medico);
   const [lines, setLines] = useState(lineaVacia);
   const [aviso, setAviso] = useState("");
@@ -80,7 +81,7 @@ export default function ChargeForm({ action, patientId, today, tasa, services, b
       <p className="total">Total: {formatUsd(total)}{totalBs !== null ? ` · ${formatBs(totalBs)}` : ""}</p>
       <fieldset>
         <legend>Pago recibido ahora</legend>
-        <PaymentFields balance={total} rate={rate} optional onPago={setPago} />
+        <PaymentFields balance={total} rate={rate} optional onPago={setPago} sedes={sedes} />
       </fieldset>
       <details>
         <summary>Facturar a: {bill.name}</summary>

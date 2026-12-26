@@ -112,13 +112,16 @@ export function updateBranch(user: User, id: string, input: BranchInput): Promis
   });
 }
 
-/** Con citas (pasadas o futuras) solo se desactiva, para que conserven su sede; sin citas se elimina. */
+/** Con citas, cobros o cierres solo se desactiva, para que conserven su sede; sin nada de eso se elimina. */
 export function removeBranch(user: User, id: string): Promise<"desactivada" | "eliminada"> {
   requireAdmin(user);
   return transaction(async (query) => {
     await lock(query, user);
     await own(query, user, id);
-    const used = (await query("select 1 from appointments where clinic_id=$1 and branch_id=$2 limit 1", [user.clinicId, id])).length > 0;
+    const used = (await query(
+      `select 1 from appointments where clinic_id=$1 and branch_id=$2
+       union all select 1 from payments where clinic_id=$1 and branch_id=$2
+       union all select 1 from cash_closings where clinic_id=$1 and branch_id=$2 limit 1`, [user.clinicId, id])).length > 0;
     if (used) await query("update clinic_branches set is_active=false, is_default=false, updated_at=now() where id=$1 and clinic_id=$2", [id, user.clinicId]);
     else await query("delete from clinic_branches where id=$1 and clinic_id=$2", [id, user.clinicId]);
     await ensureDefault(query, user);

@@ -51,6 +51,7 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
       {puede(user, "/caja/gastos") && (
         <div className="actions">
           <Link className="button" href="/caja/gastos">Gastos y compras</Link>
+          <Link className="button" href="/caja/arqueo">Arqueo de caja</Link>
         </div>
       )}
 

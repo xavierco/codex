@@ -301,7 +301,7 @@ describe("migración y respaldo", () => {
     const sal = newSalt(), llave = await deriveKey("respaldo-de-prueba", sal);
     const { TABLES } = await import("@/lib/backup-format");
     const guardadas = TABLES.splice(0, TABLES.length);
-    TABLES.push(...guardadas.filter((t) => t.name !== "doctors" && t.name !== "name_history" && t.name !== "paper_voids" && t.name !== "referrals" && t.name !== "clinic_branches"));
+    TABLES.push(...guardadas.filter((t) => t.name !== "doctors" && t.name !== "name_history" && t.name !== "paper_voids" && t.name !== "referrals" && t.name !== "clinic_branches" && !t.name.startsWith("budget") && t.name !== "cash_closings"));
     try {
       await writeBackup(consulta(db), archivo, llave, sal);
     } finally {

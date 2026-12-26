@@ -1,7 +1,8 @@
+import { branchFor } from "./branches";
 import { audit, newId, User, UserError } from "./core";
 import { requireAdmin, requireCaja } from "./permisos";
 import { Query, sql, transaction } from "./db";
-import { bsFromUsd, Currency, formatBs, formatRate, formatUsd, methodOf, parseCents, parseRate, enUsd, saldoDe, seExcede } from "./money";
+import { bsFromUsd, Currency, formatBs, formatRate, formatUsd, methodOf, parseCents, parseRate, cuadra, enUsd, saldoDe, seExcede } from "./money";
 import { datosDe, doctorDe } from "./doctors";
 import { getPatient } from "./patients";
 import { fechaValorDe, rateFor, tasaDelDia } from "./rates";
@@ -19,7 +20,7 @@ export type Charge = {
 };
 export type Payment = {
   id: string; charge_id: string; on_date: string; method: string; currency: Currency; amount_cents: number; rate: string;
-  usd_cents: number; bs_cents: number; reference: string; voided: string | null;
+  usd_cents: number; bs_cents: number; reference: string; voided: string | null; group_id: string | null; branch_id: string | null;
 };
 
 export const balanceOf = (charge: Charge) => (charge.voided ? 0 : saldoDe(charge.total_usd_cents, charge.paid_usd_cents));
@@ -44,7 +45,7 @@ export async function operationRate(user: User, day: string, typed: string, quer
 }
 
 /** Evita que dos cobros a la vez pasen el mismo saldo. */
-const lockMoney = (query: Query, user: User) => query("select pg_advisory_xact_lock(hashtext($1))", [`caja:${user.clinicId}`]);
+export const lockMoney = (query: Query, user: User) => query("select pg_advisory_xact_lock(hashtext($1))", [`caja:${user.clinicId}`]);
 
 const number = (value: unknown) => Number(value);
 
@@ -52,7 +53,7 @@ const number = (value: unknown) => Number(value);
  * La misma operación (misma clave del formulario) se guarda una sola vez: un reintento devuelve lo ya creado.
  * Se llama con la caja bloqueada. Sin clave válida (pantallas anteriores) se guarda como siempre.
  */
-async function once(query: Query, user: User, opKey: string | undefined, kind: string, create: () => Promise<string>): Promise<string> {
+export async function once(query: Query, user: User, opKey: string | undefined, kind: string, create: () => Promise<string>): Promise<string> {
   if (!opKey || !/^[A-Za-z0-9-]{8,64}$/.test(opKey)) return create();
   const [done] = await query<{ kind: string; result_id: string }>("select kind, result_id from money_ops where clinic_id=$1 and op_key=$2", [user.clinicId, opKey]);
   if (done) {
@@ -95,35 +96,60 @@ export async function paymentsWhere(user: User, where: string, params: unknown[]
   requireCaja(user);
   const rows = await sql<Payment>(
     `select y.id, y.charge_id, to_char(y.on_date,'YYYY-MM-DD') as on_date, y.method, y.currency, y.amount_cents, y.rate::text as rate,
-       y.usd_cents, y.bs_cents, y.reference, (select v.reason from voids v where v.kind='payment' and v.target_id=y.id) as voided
-     from payments y where y.clinic_id=$1 and ${where} order by y.on_date, y.created_at`,
+       y.usd_cents, y.bs_cents, y.reference, y.group_id, y.branch_id, (select v.reason from voids v where v.kind='payment' and v.target_id=y.id) as voided
+     from payments y where y.clinic_id=$1 and ${where} order by y.on_date, y.created_at, y.id`,
     [user.clinicId, ...params],
   );
   return rows.map((r) => ({ ...r, amount_cents: number(r.amount_cents), usd_cents: number(r.usd_cents), bs_cents: number(r.bs_cents) }));
 }
 
-export type PaymentInput = { method: string; amount: string; rate: string; date?: string; reference?: string };
+export type PaymentLine = { method: string; amount: string; reference?: string };
+/** Un solo medio: method y amount. Pago mixto: `tramos` y el total en USD que deben sumar. */
+export type PaymentInput = PaymentLine & { rate: string; date?: string; branchId?: string; tramos?: PaymentLine[]; total?: string };
 
-async function insertPayment(query: Query, user: User, charge: Charge, input: PaymentInput) {
-  const method = methodOf(input.method);
-  if (!method) throw new UserError("Elija la forma de pago.");
-  const amount = parseCents(input.amount);
-  if (!amount) throw new UserError("El monto del pago no es válido.");
+const hayPago = (p: PaymentInput) => (p.tramos ? p.tramos.some((t) => t.amount.trim()) || !!p.total?.trim() : !!p.amount.trim());
+
+/** Valida todos los tramos antes de guardar el primero. Devuelve el primer pago. */
+async function insertPayments(query: Query, user: User, charge: Charge, input: PaymentInput) {
   const day = operationDate(input.date);
+  const lines = input.tramos ? input.tramos.filter((t) => t.amount.trim()) : [input];
+  if (!lines.length) throw new UserError("Escriba el monto de cada forma de pago.");
+  let total: number | null = null;
+  if (input.tramos) {
+    total = parseCents(input.total ?? "");
+    if (!total) throw new UserError("Escriba el total en USD de este pago.");
+  }
   const rate = await operationRate(user, day, input.rate, query);
   // Se calculan una vez y quedan guardados: lo cobrado nunca se recalcula.
-  const usd = enUsd(amount, method.currency, rate);
-  const bs = method.currency === "VES" ? amount : bsFromUsd(amount, rate);
+  const parts = lines.map((line) => {
+    const method = methodOf(line.method);
+    if (!method) throw new UserError("Elija la forma de pago.");
+    const amount = parseCents(line.amount);
+    if (!amount) throw new UserError("El monto del pago no es válido.");
+    const usd = enUsd(amount, method.currency, rate);
+    const bs = method.currency === "VES" ? amount : bsFromUsd(amount, rate);
+    return { method, amount, usd, bs, reference: (line.reference ?? "").trim().slice(0, 40) };
+  });
+  const sum = parts.reduce((t, p) => t + p.usd, 0);
+  if (total !== null && !cuadra(sum, total)) {
+    throw new UserError(`Las formas de pago suman ${formatUsd(sum)} y el total es ${formatUsd(total)}.`);
+  }
   const balance = balanceOf(charge);
-  if (seExcede(usd, balance)) throw new UserError(`El pago (${formatUsd(usd)}) supera el saldo de ${formatUsd(balance)}.`);
-  const id = newId("pag");
-  await query(
-    `insert into payments (id, clinic_id, charge_id, on_date, method, currency, amount_cents, rate, usd_cents, bs_cents, reference, created_by)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-    [id, user.clinicId, charge.id, day, method.key, method.currency, amount, rate, usd, bs, (input.reference ?? "").trim().slice(0, 40), user.id],
-  );
-  await audit(query, user, "pago_registrado", "payment", id, await fechaValorDe(user, rate, day, query));
-  return id;
+  if (seExcede(sum, balance)) throw new UserError(`El pago (${formatUsd(sum)}) supera el saldo de ${formatUsd(balance)}.`);
+  const branchId = await branchFor(query, user, input.branchId);
+  const group = parts.length > 1 ? newId("mix") : null;
+  let first = "";
+  for (const p of parts) {
+    const id = newId("pag");
+    first ||= id;
+    await query(
+      `insert into payments (id, clinic_id, charge_id, on_date, method, currency, amount_cents, rate, usd_cents, bs_cents, reference, created_by, group_id, branch_id)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+      [id, user.clinicId, charge.id, day, p.method.key, p.method.currency, p.amount, rate, p.usd, p.bs, p.reference, user.id, group, branchId],
+    );
+    await audit(query, user, "pago_registrado", "payment", id, await fechaValorDe(user, rate, day, query));
+  }
+  return first;
 }
 
 export type ChargeInput = {
@@ -168,8 +194,8 @@ export function createCharge(user: User, input: ChargeInput) {
           (input.billAddress?.trim() || patient.address || "").slice(0, 200), user.id, doctorId, firma.nombre, firma.especialidad],
       );
       await audit(query, user, "cobro_creado", "charge", id, await fechaValorDe(user, rate, day, query));
-      if (input.payment?.amount.trim()) {
-        await insertPayment(query, user, (await getCharge(user, id, query))!, { ...input.payment, date: day, rate });
+      if (input.payment && hayPago(input.payment)) {
+        await insertPayments(query, user, (await getCharge(user, id, query))!, { ...input.payment, date: day, rate });
       }
       return id;
     });
@@ -184,7 +210,7 @@ export function addPayment(user: User, chargeId: string, input: PaymentInput, op
       const charge = await getCharge(user, chargeId, query);
       if (!charge) throw new UserError("Cobro no encontrado.");
       if (charge.voided) throw new UserError("Ese cobro está anulado.");
-      return insertPayment(query, user, charge, input);
+      return insertPayments(query, user, charge, input);
     });
   });
 }
