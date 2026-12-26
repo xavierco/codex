@@ -7,12 +7,14 @@ import { UserError } from "@/lib/core";
 import { sql, transaction } from "@/lib/db";
 import { correoActivo, CONTACTO, REMITENTE_CORREO } from "@/lib/mail";
 import { iaActiva, preguntarIngreso } from "./ai";
-import { buscarRespuesta } from "./kb";
+import { buscarRespuesta, normalizar } from "./kb";
+import { diagnosticoPublico } from "./diagnostico";
+import { saludoHora } from "./forma";
 import { kbIngreso } from "./kb-ingreso";
 import { COMERCIAL } from "./kb-comercial";
-import { afirmaHecho, ofreceImagen, preguntaCodigoNoSirve, preguntaCualCorreo, preguntaNoLlega, preguntaOtroCodigo, preguntaPrecio, preguntaRegistrado, preguntaRespaldo, preguntaSiEsPersona } from "./preguntas";
+import { afirmaHecho, ofreceImagen, preguntaCodigoNoSirve, preguntaCualCorreo, preguntaNoLlega, preguntaOtroCodigo, preguntaPrecio, preguntaRegistrado, preguntaRespaldo, preguntaSiEsPersona, esCierreNatural, preguntaEstado, sinAfirmarEstado } from "./preguntas";
 import { redact } from "./redact";
-import { COPIAS, PRECIOS, SIN_IMAGENES, SIN_REGISTRO, SOY_IA_PUBLICO } from "./textos";
+import { COPIAS, despedida, PRECIOS, SIN_IMAGENES, SIN_REGISTRO, SOY_IA_PUBLICO } from "./textos";
 
 export const MAX_CONSULTAS = 3;
 export const MAX_PREGUNTA = 500;
@@ -83,7 +85,12 @@ export async function consultar(texto: string, cookie: string | null, ip: string
   const nueva = `${id}.${firmar(clave, `cookie:${id}`)}`;
   const porCorreo = correoActivo();
   // Lo que tiene respuesta fija no gasta IA. Lo del código es un procedimiento: la IA llegó a mezclar sus pasos.
-  const directa = ofreceImagen(pregunta) ? SIN_IMAGENES : preguntaSiEsPersona(pregunta) ? SOY_IA_PUBLICO : preguntaPrecio(pregunta) ? PRECIOS : preguntaRespaldo(pregunta) ? COPIAS : null;
+  const estadoGeneral = async () => (await diagnosticoPublico()).texto;
+  const directa = ofreceImagen(pregunta) ? SIN_IMAGENES : preguntaSiEsPersona(pregunta) ? SOY_IA_PUBLICO : preguntaPrecio(pregunta) ? PRECIOS : preguntaRespaldo(pregunta) ? COPIAS
+    : preguntaEstado(pregunta) ? await estadoGeneral() // sin sesión, solo lo general y sin historial
+    // Sin conversación guardada no se sabe qué se preguntó: solo las despedidas que no dejan duda.
+    : esCierreNatural(pregunta) && /gracias|todo|nada mas|chao|adios|hasta/.test(normalizar(pregunta)) ? despedida("", saludoHora(new Date()), false)
+    : null;
   const fija = !porCorreo ? null
     : preguntaCualCorreo(pregunta) ? "que-correo"
     : preguntaCodigoNoSirve(pregunta) ? "codigo-no-sirve"
@@ -100,7 +107,7 @@ export async function consultar(texto: string, cookie: string | null, ip: string
     respuesta = directa;
   } else if (ia !== null) {
     // Aquí no se registra nada: si el texto lo da por hecho, se sustituye.
-    respuesta = !ia.enTema ? FUERA_DE_TEMA : CIFRAS.test(ia.respuesta) ? PRECIOS : afirmaHecho(ia.respuesta) ? SIN_REGISTRO : taparSalida(ia.respuesta);
+    respuesta = !ia.enTema ? FUERA_DE_TEMA : CIFRAS.test(ia.respuesta) ? PRECIOS : afirmaHecho(ia.respuesta) ? SIN_REGISTRO : taparSalida(sinAfirmarEstado(ia.respuesta) || (await estadoGeneral()));
   } else if (fija) {
     const pasos = guia.find((e) => e.id === fija)!.respuesta;
     respuesta = preguntaRegistrado(pregunta) ? `${NO_PUEDO_DECIR}\n${pasos}` : pasos;

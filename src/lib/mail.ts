@@ -4,6 +4,7 @@
  * En los registros solo quedan códigos de estado: nunca direcciones, códigos ni la clave.
  */
 import { appendFile } from "node:fs/promises";
+import { anotarFalla, codigoDe } from "./fallas";
 import { LOGO_PNG } from "./correo-logo";
 
 export const CONTACTO = "contacto.citadent@gmail.com"; // el mismo correo publicado en Privacidad y Condiciones
@@ -51,9 +52,11 @@ export async function enviarCorreo({ para, asunto, texto, html, idempotencia, in
       });
       if (res.ok) return true;
       console.error("correo: Resend respondió HTTP", res.status);
+      void anotarFalla({ tipo: "correo", codigo: `HTTP_${res.status}` });
       if (res.status < 500) return false;
     } catch (err) {
       console.error("correo: sin respuesta de Resend:", err instanceof Error ? err.name : "desconocido");
+      void anotarFalla({ tipo: "correo", codigo: codigoDe(err) });
     }
   }
   return false;

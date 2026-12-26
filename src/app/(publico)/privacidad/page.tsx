@@ -13,7 +13,7 @@ export default function PrivacidadPage() {
     <main className="page narrow-page">
       <Brand />
       <h1>Política de privacidad</h1>
-      <p className="muted">Última actualización: 24 de diciembre de 2026</p>
+      <p className="muted">Última actualización: 25 de diciembre de 2026</p>
 
       <section>
         <h2>1. Quiénes somos</h2>
@@ -30,6 +30,7 @@ export default function PrivacidadPage() {
           <li>Datos clínicos (historia clínica): los registra únicamente el odontólogo y se guardan cifrados en tránsito en servidores de Hostinger.</li>
           <li>Archivos que el consultorio adjunte, como radiografías y fotos de historias en papel; no se envían a servicios de inteligencia artificial.</li>
           <li>En el chat sin ingreso se guarda una huella de la dirección IP para limitar abusos.</li>
+          <li>Si algo falla en la aplicación, un registro técnico (la pantalla, un código del error, la versión, la fecha y hora, cuántas veces y el identificador interno del usuario y del consultorio), sin datos de pacientes ni lo que se haya escrito; cada entrada se borra 90 días después de la última vez que ocurrió.</li>
         </ul>
       </section>
 

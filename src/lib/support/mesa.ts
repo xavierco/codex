@@ -15,6 +15,8 @@ import { noSeReproduce, PREGUNTA_RESUELTO, TOMADA, tomada } from "./textos";
 
 const ENVIADA_PLANTILLA = "Se le envió «no se reproduce»";
 import { correoDe } from "@/lib/email-reset";
+import { anotarFalla, codigoDe } from "@/lib/fallas";
+import { estadoInstalacion } from "./diagnostico";
 
 export const SOCKET_MESA = "/tmp/citadent-soporte.sock";
 export const MAX_RESPUESTA = 2000;
@@ -227,6 +229,7 @@ export async function atender(pedido: { accion?: unknown; numero?: unknown; text
   try {
     const marca = pedido.confirmar === true ? String(pedido.marca ?? "") : null;
     if (marca === "") throw new Rechazo("Falta la marca de la vista previa: --confirmar <marca>.");
+    if (pedido.accion === "estado") return await estadoInstalacion(); // scripts/estado.mjs: solo lee
     if (pedido.accion === "listar") return await listar();
     if (pedido.accion === "pedir" || pedido.accion === "responder") return await escribir(pedido.accion, pedido.numero, pedido.texto, marca, pedido.plantilla ? { nombre: pedido.plantilla, que: pedido.que } : undefined);
     if (pedido.accion === "avance") return await avance(pedido.numero, pedido.texto, pedido.etapa, marca);
@@ -237,6 +240,7 @@ export async function atender(pedido: { accion?: unknown; numero?: unknown; text
   } catch (error) {
     if (error instanceof Rechazo) return { error: error.message };
     console.error("mesa de soporte: fallo", error instanceof Error ? error.name : "");
+    void anotarFalla({ tipo: "soporte", codigo: codigoDe(error) });
     return { error: "No se pudo completar." };
   }
 }

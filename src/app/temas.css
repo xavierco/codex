@@ -231,6 +231,10 @@
     transform: translate(min(var(--x) + var(--w) / 2 + 6px, 100vw - 34px), calc(var(--y) - 19px));
     transition: transform .55s cubic-bezier(.45, 1.35, .55, 1);
   }
+  /* En teléfono y tableta no asoma fuera del menú: así no pisa nada de la pantalla (p. ej. «Tu mañana»). */
+  @media (max-width: 1023px) {
+    html[data-tema][data-theme] .nav .muelita { width: 22px; height: 23px; transform: translate(min(var(--x) + var(--w) / 2 + 10px, 100vw - 26px), calc(var(--y) - 6px)); }
+  }
 
   /* ---------- Agenda ---------- */
   html[data-tema][data-theme] {
@@ -602,8 +606,6 @@
     .at-hora b { font-size: 3.6rem; letter-spacing: -.05em; }
     .at-acc .button.uno { border-radius: 99px; }
     .at-acc .button:not(.uno) { background: var(--brand-soft); border-color: transparent; }
-    .at-citas ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
-    .at-citas li { display: flex; border-radius: 18px; background: #ddf6ee; }
     .at-citas li[data-medico="1"] { background: #fce7f2; }
     .at-citas li[data-medico="2"] { background: #fdf0d8; }
     .at-citas li[data-medico="3"] { background: #ece6fb; }
@@ -611,16 +613,37 @@
     .at-citas li[data-medico="5"] { background: #e0eefb; }
     .at-citas li + li { border: 0; }
     .at-citas li.sig { box-shadow: inset 0 0 0 2px var(--ink); }
-    .at-citas .card.cita.fila { flex: 1; grid-template-columns: minmax(0, 1fr); grid-template-areas: "hora" "persona" "estado" "accion"; grid-template-rows: auto 1fr auto auto; gap: 6px; padding: 12px; min-height: 150px; }
-    .at-citas .cita.fila .cab { justify-content: space-between; }
-    .at-citas .cita.fila .time b { font-size: 1.55rem; font-weight: 200; letter-spacing: -.03em; }
-    .at-citas .cita.fila .trata { display: none; }
-    .at-citas .cita.fila .person { align-items: flex-start; }
-    .at-citas .cita.fila .cita-botones { justify-content: flex-start; }
     .at-citas .cita.fila .cita-botones .button { background: #fff; border-color: transparent; color: var(--ink); }
     .at-citas .badge { background: #fff; }
     .at-citas .muted { color: #36433e; }
+    .at-citas li { border-radius: 18px; background: #ddf6ee; }
     .at-citas .cita.fila .time span { color: #36433e; }
+  }
+  /* En computadora las citas de Menta son fichas; en teléfono y tableta, filas a todo el ancho. */
+  @media (min-width: 1024px) {
+    html[data-tema="menta"][data-theme] {
+      .at-citas ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+      .at-citas li { display: flex; }
+      .at-citas .card.cita.fila { flex: 1; grid-template-columns: minmax(0, 1fr); grid-template-areas: "hora" "persona" "estado" "accion"; grid-template-rows: auto 1fr auto auto; gap: 6px; padding: 12px; min-height: 150px; }
+      .at-citas .cita.fila .cab { justify-content: space-between; }
+      .at-citas .cita.fila .time b { font-size: 1.55rem; font-weight: 200; letter-spacing: -.03em; }
+      .at-citas .cita.fila .trata { display: none; }
+      .at-citas .cita.fila .person { align-items: flex-start; }
+      .at-citas .cita.fila .cita-botones { justify-content: flex-start; }
+    }
+  }
+  @media (max-width: 1023px) {
+    html[data-tema="menta"][data-theme] {
+      .at-citas ul { display: flex; flex-direction: column; gap: 8px; }
+    }
+  }
+  /* Tableta: estado arriba y acciones debajo, a la derecha, para que el nombre tenga sitio. */
+  @media (min-width: 700px) and (max-width: 1023px) {
+    html[data-tema="menta"][data-theme] {
+      .at-citas .card.cita.fila { grid-template-columns: 80px minmax(0, 1fr) auto; grid-template-areas: "hora persona estado" "hora persona accion"; padding: 8px 14px; }
+      .at-citas .cita.fila .cita-botones { flex-wrap: nowrap; }
+      .at-citas .cita.fila .cita-botones .button { min-height: 44px; }
+    }
   }
   @media (min-width: 1024px) {
     html[data-menu="angosto"][data-tema="menta"][data-theme] {
@@ -770,6 +793,97 @@
       .side .side-profile { padding-top: 62px; }
       .shell .support-fab:not(.compacto) { min-height: 46px; padding: 4px 2px; bottom: calc(var(--t-marco) + 116px); }
     }
+  }
+
+  .at-ico { display: none; }
+
+  /* ---------- Agenda en el teléfono: lo importante primero. Va al final para ganar a cada tema. ---------- */
+  @media (max-width: 699px) {
+    html[data-tema][data-theme] {
+      .nav a { font-size: .8125rem; }
+      .agenda-tema { gap: 8px; }
+      .agenda-tema h2 { font-size: 1.1rem; }
+      .agenda-tema :is(.badge, .small, summary, .at-eti, .day span, small), .agenda-tema .cita.fila .time span, .agenda-tema .at-q span, .agenda-tema .at-hacer small, .agenda-tema .at-estados span { font-size: .8125rem; }
+      .agenda-tema .at-rec .button { min-height: 44px; font-size: .8125rem; }
+      .at-cabeza { gap: 8px; }
+      .at-cabeza > div:first-child { flex: 1 1 0; margin: 0; }
+      .at-cabeza h1 { font-size: 1.1rem; font-weight: 700; line-height: 1.2; letter-spacing: -.01em; }
+      .at-cabeza p { font-size: .8125rem; line-height: 1.3; }
+      .at-cabeza > .button { flex: none; padding: 0 14px; min-height: 44px; font-size: .84rem; }
+      .at-filtro { flex-basis: 100%; padding: 0; }
+      .at-filtro a { min-height: 44px; }
+      .at-semana .stack { gap: 4px; }
+      .at-semana h2 { font-size: 1rem; }
+      .at-semana .week { gap: 3px; }
+      .at-semana .day { min-height: 48px; padding: 3px 0 2px; gap: 0; }
+
+      .at-prox { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "eti eti estado" "hora nombre nombre" "motivo motivo motivo" "acc acc acc"; gap: 3px 10px; min-height: 0; padding: 10px 12px; border-radius: 18px; }
+      .at-prox > .at-eti { grid-area: eti; align-self: center; }
+      .at-prox > .at-vacio { grid-area: auto; grid-column: 1 / -1; padding: 0; }
+      .at-hora { grid-area: hora; flex-direction: row; align-items: baseline; gap: 3px; }
+      .at-hora b { font-size: 1.7rem; }
+      .at-hora span { font-size: .8125rem; }
+      .at-quien { display: contents; }
+      .at-quien h2 { grid-area: nombre; align-self: center; font-size: 1.1rem; min-width: 0; overflow-wrap: anywhere; }
+      .at-quien p { grid-area: motivo; font-size: .84rem; margin: 0; overflow-wrap: anywhere; }
+      .at-quien > span { grid-area: estado; justify-self: end; }
+      .at-acc { grid-area: acc; flex-direction: row; flex-wrap: nowrap; align-items: stretch; gap: 6px; margin-top: 4px; }
+      .at-acc > form, .at-acc > a.button { flex: 1 1 0; min-width: 0; }
+      .at-acc .button { min-height: 44px; width: 100%; padding: 2px 8px; font-size: .8125rem; line-height: 1.15; text-align: center; }
+      .at-acc > a.button.at-ficha, .at-acc > a.button.solo-tactil { flex: 0 0 44px; width: 44px; padding: 0; }
+      .at-acc .at-ico { display: inline-flex; }
+      .at-acc .at-txt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+      .at-accesos { gap: 4px; }
+      .at-accesos a { overflow-wrap: anywhere; flex-direction: column; gap: 1px; min-height: 48px; padding: 4px 1px; border-radius: 14px; font-size: .8125rem; line-height: 1.1; }
+      .at-accesos a svg { width: 18px; height: 18px; padding: 0; }
+
+      .at-citas { padding: 10px 8px; }
+      .at-citas .at-cab { padding: 0 4px; }
+      .at-estados { flex-wrap: wrap; gap: 0 10px; margin: 2px 4px 4px; }
+      .at-estados > div { display: flex; flex: none; align-items: center; gap: 4px; }
+      .at-estados i { width: 8px; height: 8px; border-radius: 50%; }
+      .at-estados p { flex-direction: row; gap: 4px; margin: 0; }
+      .at-estados b { font-size: .8125rem; font-weight: 700; }
+      .at-otras summary { min-height: 44px; }
+      .at-citas .card.cita.fila { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0 8px; min-height: 0; padding: 6px 14px 6px 0; }
+      .at-citas .cita.fila .time { order: 1; flex: 0 0 74px; }
+      .at-citas .cita.fila .time b { font-size: .9rem; font-weight: 700; letter-spacing: 0; }
+      .at-citas .cita.fila .person { order: 2; flex: 1 1 calc(100% - 84px); min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; }
+      .at-citas .cita.fila .person .grow { display: contents; }
+      .at-citas .cita.fila .person p { grid-column: 1; line-height: 1.3; }
+      .at-citas .cita.fila .person strong { font-size: .94rem; }
+      .at-citas .cita.fila .person .icon-button { grid-column: 2; grid-row: 1 / span 2; }
+      .at-citas .cita.fila .person .llamar-nota:not(:empty) { grid-column: 1 / -1; }
+      .at-citas .cita.fila .cab { order: 3; flex: 0 0 auto; justify-content: flex-start; flex-wrap: nowrap; min-height: 44px; }
+      .at-citas .cita.fila .mas > div { left: 0; right: auto; }
+      .at-citas .cita.fila > .notice, .at-citas .cita.fila > p.small { order: 5; flex-basis: 100%; }
+      /* Las dos acciones caben en la fila partiendo el texto dentro de sus 44 px. */
+      .at-citas .cita.fila .cita-botones { order: 4; flex: 1 1 0; min-width: min-content; flex-wrap: nowrap; justify-content: flex-end; gap: 4px; }
+      .at-citas .cita.fila .cita-botones > * { flex: 0 1 auto; min-width: min-content; }
+      .at-citas .cita.fila .cita-botones:empty { display: none; }
+      .at-citas .cita.fila .cita-botones .button { min-height: 44px; min-width: 44px; padding: 2px 8px; font-size: .8125rem; line-height: 1.15; white-space: normal; text-align: center; border-radius: 14px; }
+      .at-citas .cita.fila .badge { padding-inline: 8px; }
+      .at-citas .cita.fila .mas > summary { padding: 0 4px; margin-right: 0; }
+      .at-citas .cita.fila > .notice { padding: 4px 8px; line-height: 1.3; }
+      /* La que ya está arriba como próxima: una línea, con su «Más». */
+      .at-principal:has(.at-prox) li.sig .cita.fila {
+        .person { flex: 1 1 0; min-width: 0; }
+        .person p + p, .person .icon-button, .cab .badge, .cita-botones { display: none; }
+        .mas > div { left: auto; right: 0; }
+      }
+
+      .at-lado { gap: 10px; }
+      .at-conf { order: 1; }
+      .at-sala { order: 2; }
+      .at-hacer { order: 3; }
+      /* En la Agenda el botón de soporte va de pestaña desde el principio, para no tapar ninguna acción (salvo con mensajes sin leer). */
+      .shell:has(.agenda-tema) .support-fab:not(.compacto):not(:focus-visible):not(:has(.support-badge)) {
+        translate: 36px 0; justify-content: flex-start; padding-left: 3px; border-radius: 16px 0 0 16px;
+        .muela-soporte { width: 24px; height: 24px; stroke-width: 2.4; }
+      }
+    }
+    html[data-tema="menta"][data-theme] .at-citas .card.cita.fila { padding: 6px 16px 6px 10px; }
   }
 
   @media (prefers-reduced-motion: reduce) {

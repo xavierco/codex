@@ -48,3 +48,11 @@ export const TOMADA = "No te preocupes, nuestro equipo de soporte avanzado ya es
 export const tomada = (canal: string | null, ofrecerCorreo: boolean) =>
   `${TOMADA} No hace falta que esperes en el chat: apenas tenga la información te aviso ${canal ? `por ${canal}` : "aquí mismo, en el botón de Soporte"}.` +
   (!canal && ofrecerCorreo ? " Si quieres que te avise por correo, regístralo en «Ajustes» → «Mi cuenta»." : "");
+/** Despedida de los cierres naturales: cuatro formas para que no suene a grabación. */
+export const despedidaVariada = (nombre: string, saludo: string, n: number) =>
+  [
+    despedida(nombre, saludo, false),
+    `¡Con gusto${con(nombre)}! Que tengas ${BUEN[saludo]}. ${DESPEDIDA}`,
+    `Perfecto${con(nombre)}. ¡Que tengas ${BUEN[saludo]}! ${DESPEDIDA}`,
+    `Gracias a ti${con(nombre)}. Que tengas ${BUEN[saludo]}. ${DESPEDIDA}`,
+  ][n % 4];

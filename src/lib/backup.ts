@@ -2,6 +2,7 @@ import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { deriveKey, inspectBackup, newSalt, writeBackup } from "./backup-format";
 import { audit, User, UserError } from "./core";
+import { anotarFalla, codigoDe } from "./fallas";
 import { requireAdmin } from "./permisos";
 import { sql, transaction } from "./db";
 
@@ -148,6 +149,7 @@ async function perform(clinicId: string, now: Date) {
     );
   } catch (error) {
     console.error("Respaldo fallido:", error);
+    void anotarFalla({ tipo: "respaldo", codigo: codigoDe(error), clinicId });
     const code = (error as NodeJS.ErrnoException).code;
     const message = `No se pudo guardar en ${config.folder}${code ? ` (${code})` : ""}. Revise que el disco esté conectado y tenga espacio.`;
     await sql("update backup_config set last_error=$2 where clinic_id=$1", [clinicId, message]);
@@ -157,6 +159,7 @@ async function perform(clinicId: string, now: Date) {
     for (const old of filesToDelete(await readdir(config.folder))) await rm(path.join(/*turbopackIgnore: true*/ config.folder, old));
   } catch (error) {
     console.error("No se pudieron borrar respaldos antiguos:", error);
+    void anotarFalla({ tipo: "respaldo", codigo: codigoDe(error), clinicId });
   }
 }
 
@@ -188,7 +191,10 @@ export async function runDueBackups(now: Date = new Date()) {
 export function startBackupScheduler() {
   if (running.__odontoBackupTimer) return;
   running.__odontoBackupTimer = true;
-  const tick = () => void runDueBackups().catch((error) => console.error("Revisión de respaldo fallida:", error));
+  const tick = () => void runDueBackups().catch((error) => {
+    console.error("Revisión de respaldo fallida:", error);
+    void anotarFalla({ tipo: "respaldo", codigo: codigoDe(error) });
+  });
   setTimeout(tick, 20_000).unref();
   setInterval(tick, 10 * 60_000).unref();
 }

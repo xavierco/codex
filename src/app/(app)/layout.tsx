@@ -74,7 +74,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       </aside>
       <main className="page">{children}<SiteFooter /></main>
       <VersionNueva v={version()} />
-      <SupportChat key={user.id} usuario={user.id} nombre={shortName(user.fullName).slice(0, 40)} />
+      <SupportChat key={user.id} usuario={user.id} nombre={shortName(user.fullName).slice(0, 40)} v={version()} />
     </div>
   );
 }

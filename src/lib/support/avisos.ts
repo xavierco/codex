@@ -7,6 +7,7 @@
  * Canal: WhatsApp si está activo y aceptado; si lo rechaza, correo. Nunca los dos: si Meta no contesta, se espera su
  * resultado o el plazo. Un envío de correo que falla se reintenta una sola vez, con la misma clave de idempotencia.
  */
+import { anotarFalla, codigoDe, purgarFallas } from "@/lib/fallas";
 import { contactoDe } from "@/lib/accounts";
 import { carta } from "@/lib/correo-plantilla";
 import { sql } from "@/lib/db";
@@ -231,9 +232,14 @@ const reloj = globalThis as unknown as { __avisosSoporte?: ReturnType<typeof set
 
 export function iniciarAvisos(cadaMs = 30_000) {
   reloj.__avisosSoporte ??= setInterval(() => {
-    enviarAvisos().catch((e) => console.error("aviso de soporte: fallo", e instanceof Error ? e.name : ""));
+    const fallo = (que: string) => (e: unknown) => {
+      console.error(que, e instanceof Error ? e.name : "");
+      void anotarFalla({ tipo: "soporte", codigo: codigoDe(e) });
+    };
+    enviarAvisos().catch(fallo("aviso de soporte: fallo"));
+    void purgarFallas().catch(() => {});
     // Sin esperar a que alguien escriba en el chat.
-    borrarAntiguos().catch((e) => console.error("borrado de chats: fallo", e instanceof Error ? e.name : ""));
+    borrarAntiguos().catch(fallo("borrado de chats: fallo"));
   }, cadaMs);
   reloj.__avisosSoporte.unref?.();
 }

@@ -115,7 +115,7 @@ export default function AgendaTema(p: Props) {
             ))}
           </nav>
         )}
-        <Link className="button primary" href={`/citas/nueva?dia=${day}`}><Icon name="plus" size={18} /> Nueva cita</Link>
+        <Link className="button primary" href={`/citas/nueva?dia=${day}`}><Icon name="plus" size={18} /> <span className="at-nueva">Nueva cita</span></Link>
         <span className="at-yo" title={user.fullName}><Avatar name={user.fullName} /></span>
       </header>
 
@@ -140,8 +140,8 @@ export default function AgendaTema(p: Props) {
                   <div className="at-acc">
                     {principal && <ActionForm action={statusAction.bind(null, next.id, principal)} submit={VERB[principal]} className="inline" buttonClass="button uno" />}
                     {esClinico(user) && next.status === "En sala" && <Link className="button" href={`/pacientes/${next.patient_id}/evolucion?cita=${next.id}`}>Escribir evolución</Link>}
-                    {next.phone && <Llamar phone={next.phone} copiar={false} className="button solo-tactil" label={`Llamar ${next.patient_name}`}><Icon name="phone" size={18} /> Llamar</Llamar>}
-                    <Link className="button" href={`/pacientes/${next.patient_id}`}>Ver ficha</Link>
+                    {next.phone && <Llamar phone={next.phone} copiar={false} className="button solo-tactil" label={`Llamar ${next.patient_name}`}><Icon name="phone" size={18} /> <span className="at-txt">Llamar</span></Llamar>}
+                    <Link className="button at-ficha" href={`/pacientes/${next.patient_id}`}><span className="at-ico"><Icon name="file" size={18} /></span><span className="at-txt">Ver ficha</span></Link>
                   </div>
                 </>
               )}

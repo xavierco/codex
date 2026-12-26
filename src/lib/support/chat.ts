@@ -9,11 +9,12 @@ import { cabecera, type Contexto } from "./contexto";
 import { alternativa, pideDatoAjeno, preguntaTasa, preguntaVersion, SIN_DATOS_AJENOS, textoTasa, textoVersion } from "./datos";
 import { bloques, esPreguntaDeAlgoMas, esPreguntaDeCierre, esSaludo, preguntaSaludo, saludoCordial, saludoHora, SEGUIMOS, soloSaluda } from "./forma";
 import { shortName } from "@/lib/messages";
-import { confirmaPasos, diceQueProbo, mismaFalla, repitePaso, reportaFalla, yaProbo, afirmaHecho, anadeAlCaso, cierraOSigue, diceResuelto, hablaDeArreglo, noSabe, seCulpa, soloAgradece, cuentaAlgo, esSi, esSobreElCaso, hablaDeFalla, noQuiere, otraConsulta, preguntaCaso, ofreceImagen, pareceRespuesta, pidePersona, preguntaFija, preguntaMiCorreo, preguntaPrecio, preguntaRespaldo, preguntaSiEsPersona, seResolvio, sigueIgual, yaNoHaceFalta, soloCortesia, nadaMas, yaLoTiene, agradeceOConfirma } from "./preguntas";
+import { estadoParaChat, lineaDe, registroReciente } from "./diagnostico";
+import { confirmaPasos, diceQueProbo, mismaFalla, repitePaso, reportaFalla, yaProbo, afirmaHecho, anadeAlCaso, cierraOSigue, diceResuelto, hablaDeArreglo, noSabe, seCulpa, soloAgradece, cuentaAlgo, esSi, esSobreElCaso, hablaDeFalla, noQuiere, otraConsulta, preguntaCaso, ofreceImagen, pareceRespuesta, pidePersona, preguntaFija, preguntaMiCorreo, preguntaPrecio, preguntaRespaldo, preguntaSiEsPersona, seResolvio, sigueIgual, yaNoHaceFalta, soloCortesia, nadaMas, yaLoTiene, agradeceOConfirma, esCierreNatural, preguntaEstado, preguntaPendiente, sinAfirmarEstado } from "./preguntas";
 import { taparSalida } from "./public";
 import { redact } from "./redact";
 import { type Caso, casoDe, estadoDe, type Fila, FILA, hora } from "./seguimiento";
-import { ANOTADO_PROBADO, POR_PROBAR, AGREGADO, ANTES_DE_PASARLO, cierroSeguro, cierroSolicitud, quedoAlgoMas, conGustoAlgoMas, despedida, esCierre, esDespedida, CON_GUSTO, QUE_FALTA, SEGUIMOS_CUENTA, CUENTAME, CIERRO_O_SIGO, CONTESTO, DUDA_CASO, NO_SABE, OFRECER, OLVIDADO, PEDIR_DETALLE, PREGUNTA_RESUELTO, COPIAS, PRECIOS, REABIERTA, REPREGUNTA, SE_CULPA, SIGO, SIGUE_ABIERTA, SIN_IMAGENES, SOY_IA } from "./textos";
+import { ANOTADO_PROBADO, POR_PROBAR, AGREGADO, ANTES_DE_PASARLO, cierroSeguro, cierroSolicitud, quedoAlgoMas, conGustoAlgoMas, despedida, esCierre, esDespedida, CON_GUSTO, QUE_FALTA, SEGUIMOS_CUENTA, CUENTAME, despedidaVariada, CIERRO_O_SIGO, CONTESTO, DUDA_CASO, NO_SABE, OFRECER, OLVIDADO, PEDIR_DETALLE, PREGUNTA_RESUELTO, COPIAS, PRECIOS, REABIERTA, REPREGUNTA, SE_CULPA, SIGO, SIGUE_ABIERTA, SIN_IMAGENES, SOY_IA } from "./textos";
 
 export { OFRECER, PEDIR_DETALLE };
 
@@ -424,6 +425,38 @@ export async function solicitudAbierta(user: User): Promise<string | null> {
   return t?.numero ?? null;
 }
 
+/** Pregunta concreta, datos a medio recoger, mensaje de soporte o «ya lo vi» con solicitud: manda el camino de siempre. */
+async function esperaRespuesta(chatId: string, texto: string, ultima: string, anterior?: { recogida: string | null; ticket_id: string | null }): Promise<boolean> {
+  // A «¿Lo paso a soporte?» un cierre ya contesta que no: se despide.
+  if (anterior?.recogida || anterior?.ticket_id || ultima === PEDIR_DETALLE || (!ultima.endsWith(OFRECER) && preguntaPendiente(ultima))) return true;
+  return yaLoTiene(texto) && (await sql(`select 1 from support_tickets where chat_id=$1 and ${SIN_CERRAR}`, [chatId])).length > 0;
+}
+
+/** ¿Está contando que algo le falla? */
+const esReporte = (texto: string) =>
+  reportaFalla(texto) || hablaDeFalla(texto) || /\btengo (un |una )?(problema|error|falla)|\bno (me |nos )?(deja|permite|funciona|carga|abre|guarda)\b/.test(normalizar(texto));
+
+const PANTALLAS_DICHAS: [RegExp, string[]][] = [
+  [/\b(gastos?|compras)\b/, ["Gastos y compras"]],
+  [/\b(cobr\w*|caja|pagos?)\b/, ["Caja", "Nuevo cobro"]],
+  [/\b(agenda|citas?)\b/, ["Agenda", "Cita", "Tu mañana"]],
+  [/\b(pacientes?|ficha|historia|odontograma|periodontograma)\b/, ["Pacientes", "Ficha de paciente", "Nuevo paciente", "Importar pacientes"]],
+  [/\bpapeleo\b/, ["Papeleo"]],
+  [/\breportes?\b/, ["Reportes"]],
+  [/\bremision\w*/, ["Remisiones"]],
+  [/\busuarios?\b/, ["Usuarios"]],
+  [/\bajustes\b/, ["Ajustes"]],
+];
+
+/** La falla registrada de la pantalla que nombra (o en la que está), en una frase. "" si no hay. */
+async function notaDeFalla(user: User, texto: string, pantalla?: string): Promise<string> {
+  const q = normalizar(texto);
+  const nombradas = PANTALLAS_DICHAS.find(([r]) => r.test(q))?.[1] ?? (pantalla ? [pantalla] : []);
+  if (!nombradas.length) return "";
+  const r = (await registroReciente(user).catch(() => [])).find((x) => x.pantalla && nombradas.includes(x.pantalla));
+  return r ? `Tengo una falla registrada en ${r.nombre}. ${lineaDe(r).slice(r.nombre.length + 2).replace(/^falló/, "Falló")}` : "";
+}
+
 export async function sendMessage(
   user: User, chatId: string | null, text: string, contexto: Contexto = {},
   yaSaludado = false, // la pantalla acaba de saludar
@@ -459,12 +492,15 @@ export async function sendMessage(
   const nombre = shortName(user.fullName).slice(0, 40);
   // Saluda y además cuenta algo: saludo corto delante. No se guarda: las respuestas guardadas se reconocen por cómo empiezan.
   const corto = !hola && !saludado && esSaludo(body) ? `${saludoHora(new Date())}${nombre ? `, ${nombre}` : ""}.\n` : "";
+  const tipoEstado = preguntaEstado(body);
+  // Cuenta un problema de una pantalla con fallas registradas: se le dice. Solo la primera vez, y no se guarda.
+  const nota = !tipoEstado && esReporte(body) && !previos.some((m) => m.role === "usuario" && esReporte(m.body)) ? await notaDeFalla(user, body, contexto.pantalla) : "";
   const contestar = async (respuesta: string, guardar = respuesta, recogida: string | null = null) => {
     await sql("insert into support_messages (id, chat_id, role, body, recogida) values ($1,$2,'ayuda',$3,$4)", [newId("sm"), id, guardar, recogida]);
     // Las preguntas de cierre ya van con el nombre y llevan botones según cómo empiezan.
     const saluda = corto && !esPreguntaDeCierre(respuesta) && !esPreguntaDeAlgoMas(respuesta) && !esDespedida(respuesta);
     // «Sigue igual» justo después de cerrar es la misma consulta.
-    return { chatId: id, respuesta: saluda ? corto + respuesta : respuesta, ...(saluda ? { conSaludo: true as const } : {}), ...(nueva && respuesta !== REABIERTA ? { nueva } : {}) };
+    return { chatId: id, respuesta: (saluda ? corto : "") + (nota ? `${nota}\n` : "") + respuesta, ...(saluda ? { conSaludo: true as const } : {}), ...(nueva && respuesta !== REABIERTA ? { nueva } : {}) };
   };
   const fija = (x: Fija | string) => (typeof x === "string" ? contestar(x) : contestar(x.ver, x.guardar));
   const pasar = async (porque: string, opciones?: Parameters<typeof escalar>[4]) => {
@@ -489,6 +525,11 @@ export async function sendMessage(
   // Respuestas que no pasan por la IA.
   if (ofreceImagen(body)) return contestar(SIN_IMAGENES, SIN_IMAGENES, anterior?.recogida ?? null);
   if (pideDatoAjeno(body)) return contestar(SIN_DATOS_AJENOS, SIN_DATOS_AJENOS, anterior?.recogida ?? null);
+  // «¿Algún problema recientemente?», «¿está caído?»: responde el registro de fallas, sin IA ni gastar consulta.
+  if (tipoEstado) {
+    const t = await estadoParaChat(user, id, tipoEstado);
+    return contestar(t, t, anterior?.recogida ?? null);
+  }
   if (preguntaVersion(body)) return contestar(textoVersion(), textoVersion(), anterior?.recogida ?? null);
   if (preguntaTasa(body, previos.filter((m) => m.role === "usuario").map((m) => m.body).join(" "))) return contestar(await textoTasa(user), await textoTasa(user), anterior?.recogida ?? null);
   const estado = preguntaCaso(body) ? await comoVa(user, id) : null;
@@ -528,6 +569,11 @@ export async function sendMessage(
     }
     if (dicho && !esDespedida(ultima)) return fija(await resuelto(user, id, body));
     if (esDespedida(ultima) && soloCortesia(body)) return contestar(CON_GUSTO);
+    // Cierre natural («no ninguno gracias», «eso es todo»): despedida, salvo que algo esperara respuesta.
+    if (esCierreNatural(body) && !(await esperaRespuesta(id, body, dicha?.body ?? "", anterior))) {
+      const n = Math.floor(Math.random() * 4);
+      return fija(nombrando(user, (quien) => despedidaVariada(quien, saludoHora(new Date()), n)));
+    }
   }
 
   // No se repite: segundo «ya probé», o la misma falla contada otra vez, pasan a soporte sin más pasos ni preguntas.
@@ -587,7 +633,20 @@ export async function sendMessage(
     await sql<Turno>("select role, body from support_messages where chat_id=$1 and aviso is null order by created_at desc limit 10", [id])
   ).reverse();
   if (consulta !== body) historial.push({ role: "usuario", body: consulta });
-  const ia = iaActiva() && (await hayCupoIA(user, id)) ? await preguntarIA(historial, { dados, yaProbo: probo, rol: user.role }) : null;
+  const usaIA = iaActiva() && (await hayCupoIA(user, id));
+  const registro = usaIA ? (await registroReciente(user).catch(() => [])).slice(0, 3).map(lineaDe) : [];
+  const ia = usaIA ? await preguntarIA(historial, { dados, yaProbo: probo, rol: user.role, registro }) : null;
+  // Si aun así afirma cómo está o estuvo la plataforma, esa frase no sale; si no queda nada, contesta el registro.
+  if (ia) {
+    const limpio = sinAfirmarEstado(ia.respuesta);
+    if (limpio !== ia.respuesta) {
+      if (limpio.length < 40 && !pasosDe(limpio).length) {
+        const t = await estadoParaChat(user, id, "como");
+        return contestar(t, t, anterior?.recogida ?? null);
+      }
+      ia.respuesta = limpio;
+    }
+  }
   // La IA solo clasifica: si entiende que ya se resolvió (y lo escrito no lo desmiente), sigue el código.
   if (ia?.resuelto && hablaDeArreglo(body) && !/[¿?]|\b(no|pero|sigue|sigo|todavia|aun|tampoco|creo|parece)\b/.test(normalizar(body))) return fija(await resuelto(user, id, body));
   // Con un problema entre manos no se vuelven a dar los pasos de antes (salvo que pida repetirlos).
@@ -687,7 +746,7 @@ export async function createTicket(
     }
 
     const [{ n }] = await q<{ n: number }>(
-      `select count(*)::int as n from support_tickets where user_id=$1 and clinic_id=$2 and ${SIN_CERRAR}`,
+      `select count(*)::int as n from support_tickets where user_id=$1 and clinic_id=$2 and ${SIN_CERRAR} and falla is null`, // las del autodiagnóstico no le gastan el cupo
       [user.id, user.clinicId],
     );
     if (n >= MAX_TICKETS_ABIERTOS) throw new UserError("Ya tienes 5 solicitudes abiertas. Espera a que se resuelvan.");
