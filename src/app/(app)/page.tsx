@@ -1,6 +1,5 @@
 import Link from "next/link";
 import AppointmentCard from "@/components/AppointmentCard";
-import ActionForm from "@/components/ActionForm";
 import AgendaTema, { inicioDeRejilla } from "@/components/AgendaTema";
 import AutoRefresh from "@/components/AutoRefresh";
 import EmailReminder from "@/components/EmailReminder";
@@ -8,7 +7,6 @@ import AvisoTemporal from "@/components/AvisoTemporal";
 import Avatar from "@/components/Avatar";
 import Icon, { IconName } from "@/components/Icon";
 import WeekStrip, { weekStart } from "@/components/WeekStrip";
-import { markReviewedAction } from "@/app/actions";
 import { appointmentsOn, busyDays, cruces } from "@/lib/appointments";
 import { activeBranches } from "@/lib/branches";
 import { MISSED_CALLS } from "@/lib/features";
@@ -23,49 +21,7 @@ import { requirePermiso } from "@/lib/guardas";
 import { temaActual } from "@/lib/tema-actual";
 import { BUSY } from "@/lib/statuses";
 import { dateKey, formatDay, formatTime, isDateKey } from "@/lib/time";
-import { type ReviewItem, reviewList } from "@/lib/whatsapp/review";
 import Llamar from "@/components/Llamar";
-
-/** Texto para cada tipo de respuesta de WhatsApp que necesita una persona. */
-const REVIEW_LABEL: Record<string, string> = {
-  no_review: "No podrá ir",
-  reprog_review: "Pidió reprogramar",
-  cancelled_wa: "Canceló por WhatsApp",
-  moved_wa: "Reprogramó por WhatsApp",
-  confirm_review: "Confirmó por WhatsApp",
-  ask_cancel: "Pidió cancelar o dijo que no: falta que confirme con 1 o CANCELAR",
-  kept_wa: "Decidió no cancelar",
-  ask_unclear: "Respuesta dudosa sobre cancelar",
-  manual_hold: "Respondió durante un chat de recepción",
-  reschedule_offered: "Pidió reprogramar: se le ofrecieron horarios",
-  offer_unrecognized: "Respondió otra cosa a los horarios ofrecidos",
-  offer_expired: "Eligió un horario cuando la oferta ya había vencido",
-  offer_unseen: "Respondió antes de recibir los horarios",
-  offer_stale: "Quiso reprogramar una cita que ya cambió",
-  gestion_shared: "Escribió por una cita: varios pacientes usan este número",
-  gestion_not_found: "Escribió por una cita y su número no está registrado",
-  gestion_no_consent: "Escribió por su cita, pero no autorizó avisos por WhatsApp",
-  gestion_optout: "Escribió por su cita, pero no recibe avisos (BAJA)",
-  ai_escalated: "El asistente pide atención de recepción",
-  ai_booked: "Cita nueva agendada por el asistente",
-  ai_changed: "Cita cambiada por el asistente",
-  sim_ai_booked: "Modo prueba: el asistente habría agendado",
-  sim_ai_changed: "Modo prueba: el asistente habría cambiado una cita",
-  booking_shared: "Pidió cita: varios pacientes usan este número",
-  booking_duplicate_doc: "Pidió cita: su documento ya está registrado",
-  booking_optout: "Pidió cita, pero no recibe avisos (BAJA)",
-  booking_no_slots: "Pidió cita: no hay horarios disponibles",
-  booking_unseen: "Respondió antes de recibir los horarios",
-  booking_unrecognized: "Respondió otra cosa mientras agendaba",
-  booking_no_consent: "Quiere cita, pero no autorizó avisos por WhatsApp",
-  booked_wa: "Paciente nuevo agendó por WhatsApp",
-  sim_booking_no_consent: "Modo prueba: no autorizó avisos",
-  sim_reschedule_offered: "Modo prueba: habría ofrecido horarios",
-  sim_confirm: "Modo prueba: habría confirmado",
-  sim_ask_cancel: "Modo prueba: habría preguntado si cancela",
-  sim_cancelled_wa: "Modo prueba: habría cancelado",
-  sim_kept_wa: "Modo prueba: habría mantenido la cita",
-};
 
 const SHORTCUTS: { href: Clave; label: string; icon: IconName; tono: string }[] = [
   { href: "/manana", label: "Tu mañana", icon: "sun", tono: "ambar" },
@@ -111,14 +67,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
   // Datos para «Enviar recordatorio» en las citas que están por venir.
   const porVenir = (await dayVisits(user, day)).filter((v) => (v.status === "Pendiente" || v.status === "Confirmada") && v.starts_at > now);
   const recordar = new Map(await Promise.all(porVenir.map(async (visit) => [visit.id, { visit, data: await messageData(user, visit) }] as const)));
-  const reviews = await reviewList(user, now);
   const medicoDe = (id: string | null) => (atendio(todos, id) ? todos.find((m) => m.id === (id ?? "")) : undefined);
-  const revisar = reviews.length > 0 && (
-    <section id="revisar" className="list-grid" aria-label="Respuestas por revisar">
-      <h2>Respuestas por revisar</h2>
-      {reviews.map((r) => <ReviewCard key={r.id} review={r} />)}
-    </section>
-  );
   const avisos = (
     <>
       <AutoRefresh />
@@ -129,7 +78,6 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
 
   if (tema !== "white") {
     const porHacer: Parameters<typeof AgendaTema>[0]["porHacer"] = [];
-    if (reviews.length) porHacer.push({ href: "#revisar", icon: "chat", titulo: `${reviews.length} ${reviews.length === 1 ? "respuesta" : "respuestas"} por revisar`, detalle: "Ver abajo" });
     if (porAgendar) porHacer.push({ href: "/remisiones", icon: "userPlus", titulo: `${porAgendar} ${porAgendar === 1 ? "remisión" : "remisiones"} por agendar`, detalle: "Ver" });
     if (toSend) porHacer.push({ href: "/manana", icon: "clock", titulo: `${toSend} ${toSend === 1 ? "recordatorio" : "recordatorios"} por enviar`, detalle: "Enviar ahora" });
     if (alerts.length) porHacer.push({ href: "/papeleo", icon: "file", titulo: "Papeleo", detalle: alerts.slice(0, 3).join(" ") + (alerts.length > 3 ? ` Y ${alerts.length - 3} más.` : "") });
@@ -140,7 +88,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
         sedes={sedes} sede={sede}
         citas={appointments} next={next} cruzadas={cruzadas} recordar={recordar} busy={busy}
         accesos={SHORTCUTS.filter((s) => puede(user, s.href))} porHacer={porHacer}
-        avisos={avisos} revisar={revisar}
+        avisos={avisos}
       />
     );
   }
@@ -213,7 +161,6 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
           <strong>Papeleo:</strong> {alerts.slice(0, 3).join(" ")}{alerts.length > 3 ? ` Y ${alerts.length - 3} más.` : ""} <Link href="/papeleo">Ver</Link>
         </p>
       )}
-      {revisar}
       <p>{active.length} {active.length === 1 ? "cita" : "citas"}{pending ? ` · ${pending} sin confirmar` : ""}</p>
       {appointments.length === 0 && <p className="empty">No hay citas este día.</p>}
       <div className="cards-grid">
@@ -231,23 +178,5 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
         ))}
       </div>
     </div>
-  );
-}
-
-/** Una respuesta de WhatsApp que pide llamada. Solo datos de cita y paciente, sin texto de los mensajes. */
-function ReviewCard({ review: r }: { review: ReviewItem }) {
-  return (
-    <article className="card">
-      <p>
-        <strong>{r.patient_name ?? "Paciente"}</strong> · {REVIEW_LABEL[r.action] ?? "Respuesta por revisar"}
-        {r.starts_at && <> · cita {formatDay(dateKey(r.starts_at))}, {formatTime(r.starts_at)}</>}
-        {r.phone && <span className="solo-raton"> · {formatPhone(r.phone)}</span>}
-      </p>
-      <div className="actions">
-        {r.phone && <Llamar phone={r.phone} className="button grow solo-tactil"><Icon name="phone" size={18} /> Llamar</Llamar>}
-        {r.appointment_id && <Link className="button grow" href={`/citas/${r.appointment_id}`}>Ver cita</Link>}
-      </div>
-      <ActionForm action={markReviewedAction.bind(null, r.id)} submit="Listo" buttonClass="button solid" />
-    </article>
   );
 }

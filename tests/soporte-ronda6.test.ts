@@ -465,7 +465,7 @@ describe("envío de avisos", () => {
       llamadas.length = 0;
     }
 
-    it("se le contesta una sola vez y no entra en «Respuestas por revisar»", async () => {
+    it("se le contesta una sola vez y no queda pendiente de recepción", async () => {
       await avisado();
       await entra("hola");
       await entra("me sale sin conexión");

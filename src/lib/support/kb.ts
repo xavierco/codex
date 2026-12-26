@@ -57,9 +57,9 @@ export const KB: Entrada[] = [
   },
   {
     id: "respuestas_revisar",
-    titulo: "Respuestas por revisar",
+    titulo: "Respuestas de pacientes por WhatsApp",
     palabras: ["respuestas por revisar", "revisar respuestas", "respuesta del paciente", "respondio", "respuesta de whatsapp"],
-    respuesta: "«Respuestas por revisar» solo aparece en «Agenda» si tu consultorio tiene activos los mensajes automáticos y un paciente pidió cambios. Llámalo o abre «Ver cita», y pulsa «Listo».",
+    respuesta: "Recepción atiende lo que escriben los pacientes directamente desde el WhatsApp del consultorio. Si el paciente pide un cambio, búscalo en «Agenda» y actualiza su cita.",
   },
   {
     id: "seguimiento",

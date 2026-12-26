@@ -77,7 +77,7 @@ export default async function ConectarWhatsAppPage() {
       <section className="card stack">
         <h2>Automatización activa</h2>
         <p className="muted">
-          {v.enabled ? "Encendida" : "Apagada"}. Envía recordatorios y avisos de cancelación solo a pacientes que aceptaron WhatsApp y respeta BAJA. Si responden «sí» a un recordatorio, la cita se confirma sola; si responden «no», se les pregunta y solo se cancela cuando confirman con 1 o CANCELAR (2 mantiene la cita y 3 ofrece otros horarios). Si el consultorio ya les escribió a mano, un «sí» o «no» suelto no actúa. En modo prueba la agenda no cambia. Lo que no esté claro queda en «Respuestas por revisar».
+          {v.enabled ? "Encendida" : "Apagada"}. Envía recordatorios y avisos de cancelación solo a pacientes que aceptaron WhatsApp y respeta BAJA. Si responden «sí» a un recordatorio, la cita se confirma sola; si responden «no», se les pregunta y solo se cancela cuando confirman con 1 o CANCELAR (2 mantiene la cita y 3 ofrece otros horarios). Si el consultorio ya les escribió a mano, un «sí» o «no» suelto no actúa. En modo prueba la agenda no cambia. Lo que no esté claro lo atiende recepción directamente desde el WhatsApp del consultorio.
           Horario: {v.windowStart}:00 a {v.windowEnd}:00 (hora de Venezuela). Máximo {v.maxPerHour} por hora y {v.maxPerDay} por día.
         </p>
         <ActionForm action={waToggleAction} submit={v.enabled ? "Apagar automatización" : "Encender automatización"} buttonClass={v.enabled ? "button" : "button primary"}>

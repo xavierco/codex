@@ -168,6 +168,6 @@ export async function sendReply(reply: Reply): Promise<void> {
     const payload = await buildReply(reply);
     if (payload) await sendTemplate(payload);
   } catch {
-    // Ignorado a propósito: la petición sigue visible en «Respuestas por revisar».
+    // Ignorado a propósito: recepción ve el mensaje en el WhatsApp del consultorio.
   }
 }

@@ -43,7 +43,6 @@ type Props = {
   accesos: Acceso[];
   porHacer: { href: string; titulo: string; detalle: string; icon: IconName }[];
   avisos: ReactNode;
-  revisar: ReactNode;
 };
 
 const POR_ATENDER: Status[] = ["Pendiente", "Confirmada", "En camino", "En sala"];
@@ -241,7 +240,6 @@ export default function AgendaTema(p: Props) {
           </section>
         </aside>
       </div>
-      {p.revisar}
     </div>
   );
 }

@@ -73,10 +73,10 @@ El identificador del botón es el UUID del envío. Se verifica contra el teléfo
 
 - **Sí, asistiré:** la cita pasa a «Confirmada».
 - **Estoy en camino:** la cita queda marcada «En camino».
-- **No podré ir:** la cita pasa a «Cancelada» (se libera la hora), aparece en «Respuestas por revisar» y se le ofrecen horas libres. Si elige una que siga libre (hasta 24 h después), se agenda; si no responde, queda cancelada.
+- **No podré ir:** la cita pasa a «Cancelada» (se libera la hora), recepción la ve en el WhatsApp del consultorio y se le ofrecen horas libres. Si elige una que siga libre (hasta 24 h después), se agenda; si no responde, queda cancelada.
 - **Dejar de recibir:** baja.
 
-Con `WHATSAPP_TEMPLATE_BUTTONS` apagado, Meta devuelve solo el texto del botón: confirmar, en camino y la baja siguen funcionando, pero «No podré ir» no cancela; queda por revisar.
+Con `WHATSAPP_TEMPLATE_BUTTONS` apagado, Meta devuelve solo el texto del botón: confirmar, en camino y la baja siguen funcionando, pero «No podré ir» no cancela; la atiende recepción desde el WhatsApp del consultorio.
 
 Las citas pasadas, canceladas o ya movidas no cambian. El texto libre no cancela ni reprograma. Las respuestas al paciente solo salen con `WHATSAPP_ENABLED=true` (y respetan `WHATSAPP_TEST_ALLOWLIST`).
 
