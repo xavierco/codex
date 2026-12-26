@@ -42,6 +42,8 @@ const restore = (file: string, dir: string, pass = secret, extra: string[] = [])
 
 /** Deja al menos una fila en cada tabla de dinero y papeleo. */
 async function seedMoney() {
+  await sql("insert into clinic_branches (id, clinic_id, name, is_default) values ('sede-1', (select id from clinics limit 1), 'Centro', true)");
+  await sql("update appointments set branch_id='sede-1'");
   await saveHours(dentist, { days: [1, 3], from: "09:00", to: "15:00", breakFrom: "", breakTo: "" });
   await allowWhatsapp(dentist, patientId);
   const [{ id: appointmentId }] = await appointmentsOn(dentist, "2027-03-11");

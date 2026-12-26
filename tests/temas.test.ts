@@ -78,6 +78,22 @@ beforeEach(async () => {
   await sql("update clinics set theme = null");
 });
 
+describe("la Agenda no muestra respuestas de WhatsApp", () => {
+  it("con una respuesta pendiente no pinta la sección ni el aviso, en ningún tema", async () => {
+    await sql(
+      "insert into wa_inbound (id, clinic_id, event_key, from_phone, intent, action, needs_review) values ('rev-1', $1, 'ev-rev-1', '584140000000', 'unknown', 'no_review', true)",
+      [dueno.clinicId],
+    );
+    for (const { id } of TEMAS) {
+      await guardarTema(dueno, id);
+      const pagina = await agenda();
+      expect(pagina).not.toContain('id="revisar"');
+      expect(pagina).not.toContain("por revisar");
+    }
+    await sql("delete from wa_inbound where id = 'rev-1'");
+  });
+});
+
 describe("lista cerrada y permiso", () => {
   it("sin elegir nada es White", async () => {
     expect(await temaDeClinica(dueno.clinicId)).toBe("white");

@@ -953,3 +953,6 @@ html:has(.support-barra) { scroll-padding-bottom: 170px; }
 @media (min-width: 700px) { .support-barra { bottom: 12px; } }
 @media (min-width: 1024px) { .support-barra { left: 260px; } }
 @media print { .support-barra { display: none !important; } }
+
+/* Etiqueta discreta de la sede en cada cita (el color del estado no la tiñe). */
+.cita .cab .badge.sede { background: transparent; border: 1px solid currentColor; color: var(--muted); font-weight: 600; }

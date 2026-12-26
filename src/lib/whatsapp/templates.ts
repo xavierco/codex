@@ -22,7 +22,7 @@ export const TEMPLATES: Record<TemplateKind, TemplateDef> = {
     name: "cita_recordatorio_24h",
     language: "es",
     category: "utility",
-    text: "Hola {{1}}, te recordamos tu cita en {{2}} el {{3}} a las {{4}}, ¿nos confirmas tu asistencia?",
+    text: "Reciba un cordial saludo, {{1}}.\n\nLe recordamos su cita en {{2}} el *{{3}}* a las *{{4}}*\n\n¿Nos confirma su asistencia? ¡Le esperamos!",
     vars: ["first", "clinic", "date", "time"],
     buttons: [
       { text: "Sí, asistiré", action: "confirm" },
@@ -34,7 +34,7 @@ export const TEMPLATES: Record<TemplateKind, TemplateDef> = {
     name: "cita_recordatorio_2h",
     language: "es",
     category: "utility",
-    text: "Hola {{1}}, tu cita en {{2}} es hoy a las {{3}}, y si ya vas en camino, avísanos con el botón.",
+    text: "Reciba un cordial saludo, {{1}}.\n\nSu cita en {{2}} es hoy a las *{{3}}*\n\nSi ya viene en camino, le agradecemos avisarnos con el botón.",
     vars: ["first", "clinic", "time"],
     buttons: [
       { text: "Estoy en camino", action: "camino" },
@@ -45,7 +45,7 @@ export const TEMPLATES: Record<TemplateKind, TemplateDef> = {
     name: "cita_cancelada",
     language: "es",
     category: "utility",
-    text: "Hola {{1}}, tu cita en {{2}} del {{3}} a las {{4}} fue cancelada. Escríbenos o contacta al consultorio para una nueva fecha.",
+    text: "Reciba un cordial saludo, {{1}}.\n\nLe informamos que su cita en {{2}} del *{{3}}* a las *{{4}}* fue cancelada\n\nPara acordar una nueva fecha, escríbanos o comuníquese con el consultorio.",
     vars: ["first", "clinic", "date", "time"],
     buttons: [],
   },

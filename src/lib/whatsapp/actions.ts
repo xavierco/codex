@@ -3,6 +3,8 @@
 import { assertFree, rescheduleIn } from "../appointments";
 import { audit, type User, UserError } from "../core";
 import { type Query, sql } from "../db";
+import { maskDocument } from "../mask";
+import { greeting } from "../messages";
 import { daySchedule, freeSlots } from "../schedule";
 import { dateKey, formatDay, formatTime, timeKey } from "../time";
 import { sendTemplate, type SessionPayload } from "./client";
@@ -22,7 +24,7 @@ export type Target = {
 };
 
 export type Reply =
-  | { kind: "moved"; to: string; start: Date }
+  | { kind: "moved"; to: string; start: Date; clinicId: string; appointmentId: string }
   | { kind: "options"; to: string; outboundId: string; taken: boolean };
 
 const BY_PATIENT = "Cancelada por el paciente (WhatsApp)";
@@ -102,17 +104,34 @@ export async function moveByPatient(query: Query, t: Target, start: Date): Promi
 
 const text = (to: string, body: string): SessionPayload => ({ messaging_product: "whatsapp", to, type: "text", text: { body } });
 
+/** Saludo con nombre, apellido y documento enmascarado del paciente de la cita. */
+async function patientGreeting(appointmentId: string): Promise<string> {
+  const [p] = await sql<{ full_name: string; id_type: string | null; id_number: string | null; phone: string | null; guardian_name: string | null; guardian_phone: string | null }>(
+    "select p.full_name, p.id_type, p.id_number, p.phone, p.guardian_name, p.guardian_phone from appointments a join patients p on p.id = a.patient_id where a.id=$1",
+    [appointmentId],
+  );
+  if (!p) return greeting("");
+  const doc = maskDocument(p.id_number, p.id_type);
+  if (p.phone || !p.guardian_phone) return greeting(p.full_name, new Date(), doc);
+  return `${greeting(p.guardian_name ?? "")}\nPaciente: *${p.full_name.trim()}*${doc ? ` (${doc})` : ""}`;
+}
+
 async function buildReply(reply: Reply): Promise<SessionPayload | null> {
   if (reply.kind === "moved") {
-    return text(reply.to, `Listo, tu cita quedó para el ${formatDay(dateKey(reply.start))} a las ${formatTime(reply.start)}.`);
+    const [clinic] = await sql<{ name: string }>("select name from clinics where id=$1", [reply.clinicId]);
+    return text(
+      reply.to,
+      `${await patientGreeting(reply.appointmentId)}\n\n✅ Su cita quedó para el *${formatDay(dateKey(reply.start))}* a las *${formatTime(reply.start)}*\n\n¡Le esperamos!\nSaludos cordiales,\n*${clinic.name}*`,
+    );
   }
   const t = await findTarget(sql, reply.to, reply.outboundId);
   if (!t?.movable) return null;
   const [{ status }] = await sql<{ status: string }>("select status from appointments where id=$1", [t.appointmentId]);
   const cancelled = status === "Cancelada";
-  const note = cancelled ? "Tu cita quedó cancelada. " : "";
+  const note = cancelled ? "Su cita quedó cancelada. " : "";
+  const hello = await patientGreeting(t.appointmentId);
   const slots = await freeSlots(t, t.minutes, 8, new Date(), t.doctorId);
-  if (!slots.length) return text(reply.to, `${note}No encontramos horas libres. El consultorio te contactará para reprogramar.`);
+  if (!slots.length) return text(reply.to, `${hello}\n\n${note}No encontramos horas disponibles. El consultorio se comunicará con usted para reprogramar.`);
   return {
     messaging_product: "whatsapp",
     to: reply.to,
@@ -120,11 +139,11 @@ async function buildReply(reply: Reply): Promise<SessionPayload | null> {
     interactive: {
       type: "list",
       body: {
-        text: reply.taken
-          ? "Esa hora ya no está disponible. Elige otra."
+        text: `${hello}\n\n` + (reply.taken
+          ? "Esa hora ya no está disponible. Por favor, elija otra."
           : cancelled
-            ? `${note}Si quieres reprogramar, elige una hora libre.`
-            : "Elige la nueva hora. Tu cita actual no cambia hasta que elijas.",
+            ? `${note}Si desea reprogramar, elija una hora disponible.`
+            : "Elija la nueva hora. Su cita actual no cambia hasta que usted elija."),
       },
       action: {
         button: "Ver horas libres",
@@ -149,6 +168,6 @@ export async function sendReply(reply: Reply): Promise<void> {
     const payload = await buildReply(reply);
     if (payload) await sendTemplate(payload);
   } catch {
-    // Ignorado a propósito: la petición sigue visible en «Respuestas por revisar».
+    // Ignorado a propósito: recepción ve el mensaje en el WhatsApp del consultorio.
   }
 }

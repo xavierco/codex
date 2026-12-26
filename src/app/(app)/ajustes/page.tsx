@@ -4,11 +4,13 @@ import { addServiceAction, fiscalDataAction, removeServiceAction } from "@/app/m
 import { hoursAction } from "@/app/reminder-actions";
 import AccountSection from "@/components/AccountSection";
 import Apariencia from "@/components/Apariencia";
+import BranchSettings from "@/components/BranchSettings";
 import ActionForm from "@/components/ActionForm";
 import Buscable from "@/components/Buscable";
 import Icon from "@/components/Icon";
 import LogoField from "@/components/LogoField";
 import { fiscalData, listServices } from "@/lib/billing";
+import { listBranches } from "@/lib/branches";
 import { esAdmin } from "@/lib/permisos";
 import { hasLogo } from "@/lib/logo";
 import { formatUsd } from "@/lib/money";
@@ -30,6 +32,7 @@ export default async function SettingsPage() {
   const fiscal = await fiscalData(user);
   const services = await listServices(user);
   const hours = await getHours(user);
+  const branches = await listBranches(user);
   const logo = await hasLogo(user.clinicId);
   const tema = await temaDeClinica(user.clinicId); // el guardado, aunque este equipo esté en oscuro
   const subirLogo = (
@@ -48,6 +51,11 @@ export default async function SettingsPage() {
       <Link className="card acceso-usuarios" href="/usuarios">
         <i><Icon name="userPlus" size={28} /></i>
         <span><strong>Usuarios</strong><br /><span className="muted small">Médicos y asistentes</span></span>
+        <span className="button primary">Abrir ›</span>
+      </Link>
+      <Link className="card acceso-usuarios" href="/ajustes/whatsapp">
+        <i><Icon name="phone" size={28} /></i>
+        <span><strong>Conectar WhatsApp</strong><br /><span className="muted small">Vincula el número del consultorio con un código QR</span></span>
         <span className="button primary">Abrir ›</span>
       </Link>
       <section className="card stack" id="logo">
@@ -74,6 +82,7 @@ export default async function SettingsPage() {
         <p className="muted">El tema es de todo el consultorio; el modo oscuro (la luna), solo de este equipo. Lo impreso sale siempre igual.</p>
         <Apariencia actual={tema} />
       </section>
+      <BranchSettings branches={branches} />
       <AccountSection user={user} />
       <section className="card stack">
         <h2>Importar y exportar pacientes</h2>

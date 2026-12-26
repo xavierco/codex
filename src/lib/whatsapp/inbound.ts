@@ -97,7 +97,7 @@ async function handleMessage(q: Query, ev: MessageEvent, offered: boolean): Prom
         appointmentId = moved;
         action = "moved_wa";
         needsReview = true;
-        reply = { kind: "moved", to: ev.from, start };
+        reply = { kind: "moved", to: ev.from, start, clinicId: target.clinicId, appointmentId: moved };
       } else {
         action = "slot_taken";
         reply = { kind: "options", to: ev.from, outboundId: target.outboundId, taken: true };

@@ -1,6 +1,6 @@
 /**
  * Lo que llega por WhatsApp sobre avisos de soporte. Con SUPPORT_WHATSAPP_ENABLED apagada no hace nada.
- * Quien contesta a un aviso no es un paciente: se le responde una vez al día y no entra en «Respuestas por revisar».
+ * Quien contesta a un aviso no es un paciente: se le responde una vez al día y no queda pendiente de recepción.
  */
 import { randomUUID } from "node:crypto";
 import { type Query, sql } from "@/lib/db";

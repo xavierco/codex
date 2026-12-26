@@ -179,6 +179,7 @@ const medico = (form: FormData) => (form.has("doctor_id") ? text(form, "doctor_i
 
 const slot = (form: FormData) => ({
   doctorId: medico(form),
+  branchId: form.has("branch_id") ? text(form, "branch_id") : undefined,
   date: text(form, "date"),
   time: text(form, "time"),
   minutes: Number(text(form, "minutes")),

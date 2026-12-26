@@ -81,15 +81,15 @@ describe("templates", () => {
 
   it("TEMPLATE_TEXTS contiene los textos exactos", () => {
     expect(TEMPLATE_TEXTS.r24.text).toBe(
-      "Hola {{1}}, te recordamos tu cita en {{2}} el {{3}} a las {{4}}, ¿nos confirmas tu asistencia?",
+      "Reciba un cordial saludo, {{1}}.\n\nLe recordamos su cita en {{2}} el *{{3}}* a las *{{4}}*\n\n¿Nos confirma su asistencia? ¡Le esperamos!",
     );
     expect(TEMPLATE_TEXTS.r24.buttons).toEqual(["Sí, asistiré", "No podré ir", "Dejar de recibir"]);
     expect(TEMPLATE_TEXTS.r2.text).toBe(
-      "Hola {{1}}, tu cita en {{2}} es hoy a las {{3}}, y si ya vas en camino, avísanos con el botón.",
+      "Reciba un cordial saludo, {{1}}.\n\nSu cita en {{2}} es hoy a las *{{3}}*\n\nSi ya viene en camino, le agradecemos avisarnos con el botón.",
     );
     expect(TEMPLATE_TEXTS.r2.buttons).toEqual(["Estoy en camino", "No podré ir"]);
     expect(TEMPLATE_TEXTS.cancel.text).toBe(
-      "Hola {{1}}, tu cita en {{2}} del {{3}} a las {{4}} fue cancelada. Escríbenos o contacta al consultorio para una nueva fecha.",
+      "Reciba un cordial saludo, {{1}}.\n\nLe informamos que su cita en {{2}} del *{{3}}* a las *{{4}}* fue cancelada\n\nPara acordar una nueva fecha, escríbanos o comuníquese con el consultorio.",
     );
     expect(TEMPLATE_TEXTS.cancel.buttons).toEqual([]);
   });

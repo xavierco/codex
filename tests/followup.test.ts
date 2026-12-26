@@ -80,11 +80,11 @@ describe("pacientes sin control reciente", () => {
 
   it("los mensajes no dicen nada clínico y dejan salirse", () => {
     const text = controlText({ clinic: "Consultorio Test", to: "Luisa Gómez", about: "Ana Gómez" });
-    expect(text).toContain("Hola Luisa");
+    expect(text).toContain(", *Luisa Gómez*.");
     expect(text).toContain("la última visita de Ana");
     expect(text).toContain("no recibir estos avisos");
     expect(text).not.toContain("Endodoncia");
-    expect(callBackText("Consultorio Test", "")).toMatch(/^Hola, le escribimos de Consultorio Test/);
+    expect(callBackText("Consultorio Test", "")).toMatch(/^(Buenos días|Buenas tardes|Buenas noches)\. Esperamos[\s\S]*Le escribimos de Consultorio Test/);
   });
 });
 
