@@ -266,6 +266,20 @@ describe("paciente nuevo", () => {
   });
 });
 
+describe("sede desactivada", () => {
+  it("al reprogramar por WhatsApp la cita pasa a la principal activa", async () => {
+    const ana = await patient("Ana Prueba", ANA);
+    await sql("insert into clinic_branches (id, clinic_id, name, is_default, is_active) values ('s_on','c1','Centro',true,true), ('s_off','c1','Vieja',false,false) on conflict (id) do nothing");
+    const id = await appt(ana, instant("2027-01-06", "10:00"), 30);
+    await sql("update appointments set branch_id='s_off' where id=$1", [id]);
+    await talk(ANA, "reprogramar");
+    await talk(ANA, "1");
+    expect(await sql("select branch_id from appointments where id=$1", [id])).toEqual([{ branch_id: "s_on" }]);
+    await sql("update appointments set branch_id=null");
+    await sql("delete from clinic_branches");
+  });
+});
+
 describe("lista de espera y cancelaciones", () => {
   /** Hoy lleno; la cita de las 15:00 es de Ana y tiene recordatorio. Luis y Beto esperan (en ese orden). */
   async function setup() {
@@ -298,6 +312,22 @@ describe("lista de espera y cancelaciones", () => {
     expect(receipt).toMatch(/\*Luis Prueba\*! Su cita ha quedado \*confirmada\*[\s\S]*🪪 Doc\. V-\*\*\*\*\d{4}/);
     expect((await appts(luis)).map((x) => +new Date(x.starts_at))).toEqual([start]);
     expect(await waitlist()).toEqual([{ phone: LUIS, status: "booked" }, { phone: BETO, status: "waiting" }]);
+  });
+  it("reprogramar por WhatsApp ofrece el horario anterior a la lista de espera", async () => {
+    const { luis } = await setup();
+    await talk(ANA, "reprogramar");
+    await say(ANA, "1"); vi.advanceTimersByTime(1000);
+    const sent = await flush();
+    expect(sent.find((m) => m.phone === LUIS)?.text).toContain("Se liberó un horario");
+    expect(sent.some((m) => m.phone === BETO)).toBe(false);
+    expect(await appts(luis)).toHaveLength(0);
+  });
+  it("reprogramada desde el panel: el horario anterior se ofrece una sola vez", async () => {
+    await setup();
+    await sql("update appointments set status='Reprogramada', waitlist_pending=true where patient_id in (select id from patients where full_name='Ana Prueba')");
+    expect((await flush()).filter((m) => m.text.includes("Se liberó un horario")).map((m) => m.phone)).toEqual([LUIS]);
+    expect(await flush()).toHaveLength(0);
+    expect(await sql("select 1 from appointments where waitlist_pending")).toHaveLength(0);
   });
   it("NO pasa al siguiente", async () => {
     await setup(); await cancel();

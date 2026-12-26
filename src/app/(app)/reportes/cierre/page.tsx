@@ -70,7 +70,7 @@ export default async function ClosingPage({ searchParams }: { searchParams: Prom
             <table>
               <tbody>
                 {metodos.map((g) => (
-                  <tr key={g.nombre}>
+                  <tr key={g.clave}>
                     <td>{g.nombre}</td>
                     <td className="num">{g.items.length} {g.items.length === 1 ? "pago" : "pagos"}</td>
                     <td className="num"><strong>{monto(g.items[0].currency, g.items.reduce((s, p) => s + p.amount_cents, 0))}</strong></td>

@@ -5,7 +5,7 @@ import { parseCents } from "./money";
 import { getPatient } from "./patients";
 import { requireCaja } from "./permisos";
 import { clave, nombreLimpio } from "./precios";
-import { type BudgetItem, type BudgetStage, ESTADOS_ETAPA } from "./budget-totals";
+import { bloqueada, type BudgetItem, type BudgetStage, ESTADOS_ETAPA, transiciones } from "./budget-totals";
 
 export type Budget = { id: string; patient_id: string; title: string; archived: boolean; created_at: Date; items: BudgetItem[]; stages: BudgetStage[] };
 
@@ -26,7 +26,7 @@ async function load(user: User, where: string, param: string): Promise<Budget[]>
   const ids = budgets.map((_, i) => `$${i + 2}`).join(",");
   const params = [user.clinicId, ...budgets.map((b) => b.id)];
   const stages = await sql<BudgetStage & { budget_id: string }>(
-    `select id, budget_id, name, position, status from budget_stages where clinic_id=$1 and budget_id in (${ids}) order by position, created_at, id`, params);
+    `select id, budget_id, name, position, status, accepted_at from budget_stages where clinic_id=$1 and budget_id in (${ids}) order by position, created_at, id`, params);
   const items = await sql<BudgetItem & { budget_id: string }>(
     `select id, budget_id, stage_id, name, usd_cents from budget_items where clinic_id=$1 and budget_id in (${ids}) order by position, created_at, id`, params);
   return budgets.map((b) => ({
@@ -64,9 +64,26 @@ export function createBudget(user: User, patientId: string, title: string): Prom
   });
 }
 
-async function ownStage(query: Query, user: User, budgetId: string, stageId: string) {
-  const [row] = await query("select 1 from budget_stages where id=$1 and budget_id=$2 and clinic_id=$3", [stageId, budgetId, user.clinicId]);
+async function ownStage(query: Query, user: User, budgetId: string, stageId: string): Promise<BudgetStage> {
+  const [row] = await query<BudgetStage>("select id, name, position, status, accepted_at from budget_stages where id=$1 and budget_id=$2 and clinic_id=$3", [stageId, budgetId, user.clinicId]);
   if (!row) throw new UserError("Etapa no encontrada.");
+  return row;
+}
+
+const ACEPTADA = "El paciente ya aceptó esa etapa: no se cambia. Agregue una etapa nueva.";
+
+/** La etapa propia que aún admite cambios en su contenido. */
+async function openStage(query: Query, user: User, budgetId: string, stageId: string) {
+  if (bloqueada(await ownStage(query, user, budgetId, stageId))) throw new UserError(ACEPTADA);
+}
+
+/** El tratamiento, solo si no está en una etapa aceptada. */
+async function openItem(query: Query, user: User, budgetId: string, itemId: string) {
+  const [item] = await query<{ stage_id: string | null; name: string; usd_cents: number }>(
+    "select stage_id, name, usd_cents from budget_items where id=$1 and budget_id=$2 and clinic_id=$3", [itemId, budgetId, user.clinicId]);
+  if (!item) throw new UserError("Tratamiento no encontrado.");
+  if (item.stage_id) await openStage(query, user, budgetId, item.stage_id);
+  return item;
 }
 
 const nextPosition = async (query: Query, table: "budget_stages" | "budget_items", budgetId: string) =>
@@ -82,7 +99,7 @@ export function addItem(user: User, budgetId: string, input: { name: string; usd
       cents = Number(services.find((s) => clave(nombreLimpio(s.name)) === clave(nombreLimpio(name)))?.price_usd_cents ?? 0);
     }
     if (!name || !cents) throw new UserError("Escriba el tratamiento y su precio en USD.");
-    if (input.stageId) await ownStage(query, user, budgetId, input.stageId);
+    if (input.stageId) await openStage(query, user, budgetId, input.stageId);
     const id = newId("pit");
     await query("insert into budget_items (id, clinic_id, budget_id, stage_id, name, usd_cents, position) values ($1,$2,$3,$4,$5,$6,$7)", [
       id, user.clinicId, budgetId, input.stageId || null, name, cents, await nextPosition(query, "budget_items", budgetId),
@@ -92,13 +109,17 @@ export function addItem(user: User, budgetId: string, input: { name: string; usd
 }
 
 export function removeItem(user: User, budgetId: string, itemId: string) {
-  return change(user, budgetId, "presupuesto_item_quitado", (query) =>
-    query("delete from budget_items where id=$1 and budget_id=$2 and clinic_id=$3", [itemId, budgetId, user.clinicId]));
+  return change(user, budgetId, "presupuesto_item_quitado", async (query) => {
+    const item = await openItem(query, user, budgetId, itemId);
+    await query("delete from budget_items where id=$1 and budget_id=$2 and clinic_id=$3", [itemId, budgetId, user.clinicId]);
+    await audit(query, user, "presupuesto_item_detalle", "budget", budgetId, `Quitado: ${item.name} · ${item.usd_cents} centavos USD`);
+  });
 }
 
 export function assignItem(user: User, budgetId: string, itemId: string, stageId: string) {
   return change(user, budgetId, "presupuesto_item_movido", async (query) => {
-    if (stageId) await ownStage(query, user, budgetId, stageId);
+    if (stageId) await openStage(query, user, budgetId, stageId);
+    await openItem(query, user, budgetId, itemId);
     await query("update budget_items set stage_id=$4 where id=$1 and budget_id=$2 and clinic_id=$3", [itemId, budgetId, user.clinicId, stageId || null]);
   });
 }
@@ -118,10 +139,16 @@ export function updateStage(user: User, budgetId: string, stageId: string, input
   if (input.status !== undefined && !ESTADOS_ETAPA.some((e) => e.key === input.status)) throw new UserError("Estado no válido.");
   if (input.name !== undefined && !input.name.trim()) throw new UserError("Escriba el nombre de la etapa.");
   return change(user, budgetId, "etapa_editada", async (query) => {
-    await ownStage(query, user, budgetId, stageId);
-    await query("update budget_stages set name=coalesce($2,name), status=coalesce($3,status) where id=$1", [
-      stageId, input.name?.trim().slice(0, 60) ?? null, input.status ?? null,
+    const stage = await ownStage(query, user, budgetId, stageId);
+    const name = input.name?.trim().slice(0, 60);
+    const status = (input.status ?? stage.status) as BudgetStage["status"];
+    if (name !== undefined && name !== stage.name && bloqueada(stage)) throw new UserError(ACEPTADA);
+    if (!transiciones(stage).includes(status)) throw new UserError("Ese cambio de estado no se permite: el paciente ya aceptó la etapa.");
+    const accepts = ["aceptada", "en_curso", "completada"].includes(status);
+    await query("update budget_stages set name=coalesce($2,name), status=$3, accepted_at=coalesce(accepted_at, case when $4::boolean then now() end) where id=$1", [
+      stageId, name ?? null, status, accepts,
     ]);
+    if (status !== stage.status) await audit(query, user, "etapa_estado", "budget", budgetId, `${stage.name}: ${stage.status} → ${status}`);
   });
 }
 

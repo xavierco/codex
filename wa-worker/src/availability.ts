@@ -44,7 +44,11 @@ export function isHoliday(day: string): boolean {
 function blocks(day: string, hours: Hours | null): [string, string][] {
   const h = hours ?? DEFAULT_HOURS;
   if (!h.days.includes(weekday(day))) return [];
-  return h.breakFrom && h.breakTo ? [[h.from, h.breakFrom], [h.breakTo, h.to]] : [[h.from, h.to]];
+  // Un descanso mal guardado no puede alargar la jornada: se recorta a la apertura y el cierre.
+  const tramos: [string, string][] = h.breakFrom && h.breakTo && h.breakFrom < h.breakTo
+    ? [[h.from, h.breakFrom < h.to ? h.breakFrom : h.to], [h.breakTo > h.from ? h.breakTo : h.from, h.to]]
+    : [[h.from, h.to]];
+  return tramos.filter(([from, to]) => from < to);
 }
 
 /** ¿El rato cae entero dentro del horario de atención (y no es feriado)? */

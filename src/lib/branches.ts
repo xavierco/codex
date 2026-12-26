@@ -133,16 +133,16 @@ export function removeBranch(user: User, id: string): Promise<"desactivada" | "e
 
 /**
  * La sede con la que se guarda una cita. `wanted` sin definir: el formulario no preguntó.
- * `current`: la que ya tenía la cita que se reprograma; se puede conservar aunque esté desactivada.
+ * `current`: la que ya tenía la cita que se reprograma; si la desactivaron, pasa a la principal activa.
  */
 export async function branchFor(query: Query, user: User, wanted: string | undefined, current?: string | null): Promise<string | null> {
-  if (wanted === undefined && current !== undefined && current !== null) return current;
-  if (wanted) {
-    if (wanted === current) return wanted;
-    const found = await query("select 1 from clinic_branches where id=$1 and clinic_id=$2 and is_active", [wanted, user.clinicId]);
-    if (!found.length) throw new UserError("La sede elegida no está disponible.");
-    return wanted;
+  const active = await query<{ id: string }>(`select id from clinic_branches where clinic_id=$1 and is_active ${ORDER}`, [user.clinicId]);
+  const isActive = (id: string) => active.some((b) => b.id === id);
+  const keep = wanted === undefined ? current : wanted;
+  if (keep) {
+    if (isActive(keep)) return keep;
+    if (keep === current) return active[0]?.id ?? null;
+    throw new UserError("La sede elegida no está disponible.");
   }
-  const active = await query<{ id: string }>("select id from clinic_branches where clinic_id=$1 and is_active limit 2", [user.clinicId]);
   return active.length === 1 ? active[0].id : null;
 }

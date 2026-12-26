@@ -21,7 +21,7 @@ function Horizontales<T>({ titulo, nota, grupos, mas, vacio }: { titulo: string;
           <p className="muted small">{nota}</p>
           <div className="rep-hbars">
             {grupos.map((g) => (
-              <details key={g.nombre}>
+              <details key={g.clave}>
                 <summary>
                   <span className="t"><span>{g.nombre}</span><span>{usd(g.usd)}</span></span>
                   <span className="track" aria-hidden="true"><i style={{ width: `${Math.max(2, Math.round((100 * g.usd) / max))}%` }} /></span>

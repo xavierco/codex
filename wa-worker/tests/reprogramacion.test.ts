@@ -36,6 +36,12 @@ describe("disponibilidad", () => {
     expect(monday[8]).toBe(instant("2027-01-04", "13:00"));
     for (const closed of ["2027-01-02", "2026-12-27", "2026-12-31", "2027-01-01"]) expect(daySlots(closed, agenda())).toEqual([]);
   });
+  it.each([["18:00", "19:00", "16:30"], ["06:00", "07:00", "16:30"], ["16:00", "19:00", "15:30"]])(
+    "un descanso %s–%s fuera de la jornada no ofrece horas antes de abrir ni después de cerrar", (breakFrom, breakTo, last) => {
+      const hours = { days: [1], from: "08:00", to: "17:00", breakFrom, breakTo };
+      const times = daySlots("2027-01-04", agenda({ hours })).map((t) => local(new Date(t).toISOString()).slice(11));
+      expect([times[0], times.at(-1)]).toEqual(["08:00", last]);
+    });
   it("respeta el horario configurado", () => {
     const hours = { days: [0], from: "09:00", to: "11:00", breakFrom: "", breakTo: "" };
     expect(daySlots("2026-12-27", agenda({ hours }))).toHaveLength(4);

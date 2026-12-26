@@ -11,13 +11,13 @@ type Props = { date: string; time?: string; reason?: string; minutes?: number; i
 
 export default function SlotFields({ date, time, reason = "", minutes = 45, ignoreId, medicos = [], medico, sedes = [], sede }: Props) {
   const preguntar = sedes.filter((b) => b.is_active).length >= 2;
-  const elegida = sedes.find((b) => b.id === sede) ?? sedes.find((b) => b.is_default) ?? sedes[0];
+  const elegida = sedes.find((b) => b.id === sede && b.is_active) ?? sedes.find((b) => b.is_default && b.is_active) ?? sedes.find((b) => b.is_active);
   return (
     <>
       {preguntar && (
         <label>Sede
           <select name="branch_id" defaultValue={elegida?.id}>
-            {sedes.filter((b) => b.is_active || b.id === sede).map((b) => <option key={b.id} value={b.id}>{b.name}{b.is_active ? "" : " (desactivada)"}</option>)}
+            {sedes.filter((b) => b.is_active).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>
         </label>
       )}

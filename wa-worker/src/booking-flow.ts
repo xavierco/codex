@@ -573,7 +573,7 @@ export async function sweep(c: Omit<Ctx, "phone" | "dry">): Promise<number> {
   return due.length;
 }
 
-/** El panel marcó citas canceladas: el rato se ofrece a la lista de espera igual que al cancelar por WhatsApp. */
+/** El panel marcó citas canceladas o reprogramadas: el rato se ofrece a la lista de espera igual que al cancelar por WhatsApp. */
 async function offerPanelCancellations(c: Omit<Ctx, "phone" | "dry">): Promise<void> {
   const freed = await c.q<{ status: string; starts_at: Date; ends_at: Date; phone: string }>(
     `update appointments a set waitlist_pending=false from patients p
@@ -588,7 +588,7 @@ async function offerPanelCancellations(c: Omit<Ctx, "phone" | "dry">): Promise<v
   for (const a of freed) {
     const start = new Date(a.starts_at), end = new Date(a.ends_at);
     const offered = Math.min(end.getTime(), start.getTime() + MINUTES * 60_000);
-    if (a.status !== "Cancelada" || !withinHours(start.getTime(), offered, w.hours?.days?.length ? w.hours : null)) continue;
+    if ((a.status !== "Cancelada" && a.status !== "Reprogramada") || !withinHours(start.getTime(), offered, w.hours?.days?.length ? w.hours : null)) continue;
     // Quien canceló no recibe la oferta de su propio horario.
     const digits = a.phone.replace(/\D/g, "");
     await offerWaitlist({ ...c, phone: digits ? `58${digits.slice(-10)}` : "", dry: w.dry_run !== false }, start, end);

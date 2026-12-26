@@ -4,7 +4,7 @@ import { addBudgetItemAction, addStageAction, archiveBudgetAction, assignBudgetI
 import ActionForm from "@/components/ActionForm";
 import PrintButton from "@/components/PrintButton";
 import { listServices } from "@/lib/billing";
-import { type BudgetItem, ESTADOS_ETAPA, resumen } from "@/lib/budget-totals";
+import { bloqueada, type BudgetItem, ESTADOS_ETAPA, resumen, transiciones } from "@/lib/budget-totals";
 import { getBudget } from "@/lib/budgets";
 import { requirePermiso } from "@/lib/guardas";
 import { bsFromUsd, formatBs, formatRate, formatUsd } from "@/lib/money";
@@ -23,24 +23,26 @@ export default async function BudgetPage({ params }: { params: Promise<{ id: str
   const tasa = (await tasaDelDia(user, dateKey())).valor;
   const enBs = (cents: number) => (tasa ? ` · ${formatBs(bsFromUsd(cents, tasa))}` : "");
   const stages = budget.stages;
+  const abiertas = stages.filter((s) => !bloqueada(s));
+  const cerradas = new Set(stages.filter(bloqueada).map((s) => s.id));
 
   const row = (item: BudgetItem) => (
     <div key={item.id} className="stack">
       <p className="line"><span>{item.name}</span><span>{formatUsd(item.usd_cents)}</span></p>
-      <details className="no-print">
+      {!(item.stage_id && cerradas.has(item.stage_id)) && <details className="no-print">
         <summary className="muted small">{stages.length ? "Mover o quitar" : "Quitar"}</summary>
         {stages.length > 0 && (
           <ActionForm action={assignBudgetItemAction.bind(null, patient.id, budget.id, item.id)} submit="Mover" buttonClass="button">
             <label>Etapa
               <select name="stage_id" defaultValue={item.stage_id ?? ""}>
                 <option value="">Sin etapa</option>
-                {stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                {abiertas.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
             </label>
           </ActionForm>
         )}
         <ActionForm action={removeBudgetItemAction.bind(null, patient.id, budget.id, item.id)} submit="Quitar tratamiento" buttonClass="button ghost" />
-      </details>
+      </details>}
     </div>
   );
 
@@ -78,15 +80,17 @@ export default async function BudgetPage({ params }: { params: Promise<{ id: str
             <ActionForm key={s.status} action={updateStageAction.bind(null, patient.id, budget.id, s.id)} submit="Cambiar estado" buttonClass="button" className="row">
               <label>Estado
                 <select name="status" defaultValue={s.status}>
-                  {ESTADOS_ETAPA.map((e) => <option key={e.key} value={e.key}>{e.label}</option>)}
+                  {ESTADOS_ETAPA.filter((e) => transiciones(s).includes(e.key)).map((e) => <option key={e.key} value={e.key}>{e.label}</option>)}
                 </select>
               </label>
             </ActionForm>
             <details>
-              <summary className="muted small">Editar etapa</summary>
-              <ActionForm action={updateStageAction.bind(null, patient.id, budget.id, s.id)} submit="Guardar nombre" buttonClass="button">
-                <label>Nombre <input name="name" defaultValue={s.name} maxLength={60} required /></label>
-              </ActionForm>
+              <summary className="muted small">{bloqueada(s) ? "Ordenar etapa" : "Editar etapa"}</summary>
+              {!bloqueada(s) && (
+                <ActionForm action={updateStageAction.bind(null, patient.id, budget.id, s.id)} submit="Guardar nombre" buttonClass="button">
+                  <label>Nombre <input name="name" defaultValue={s.name} maxLength={60} required /></label>
+                </ActionForm>
+              )}
               <div className="actions">
                 {i > 0 && <ActionForm action={moveStageAction.bind(null, patient.id, budget.id, s.id, -1)} submit="Subir" buttonClass="button ghost" />}
                 {i < r.etapas.length - 1 && <ActionForm action={moveStageAction.bind(null, patient.id, budget.id, s.id, 1)} submit="Bajar" buttonClass="button ghost" />}
@@ -115,9 +119,9 @@ export default async function BudgetPage({ params }: { params: Promise<{ id: str
           </datalist>
           {stages.length > 0 && (
             <label>Etapa
-              <select name="stage_id" defaultValue={stages[stages.length - 1].id}>
+              <select name="stage_id" defaultValue={abiertas.at(-1)?.id ?? ""}>
                 <option value="">Sin etapa</option>
-                {stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                {abiertas.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
             </label>
           )}
