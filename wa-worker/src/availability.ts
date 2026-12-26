@@ -10,7 +10,13 @@ export const SEARCH_DAYS = 45;
 export type Hours = { days: number[]; from: string; to: string; breakFrom: string; breakTo: string };
 export type Range = { start: number; end: number };
 export type Slot = { idx: number; starts_at: string; ends_at: string };
-export type Agenda = { hours: Hours | null; busy: Range[]; minutes: number; now: Date; currentStart: Date };
+export type Agenda = {
+  hours: Hours | null; busy: Range[]; minutes: number; now: Date; currentStart: Date;
+  /** Con varios médicos: lo ocupado de cada uno. Basta con que uno esté libre. */
+  doctors?: Range[][];
+};
+/** Sin horario guardado rige el mismo del panel (DEFAULT_HOURS de src/lib/schedule.ts). */
+export const DEFAULT_HOURS: Hours = { days: [1, 2, 3, 4, 5], from: "08:00", to: "17:00", breakFrom: "12:00", breakTo: "13:00" };
 export type OfferContext = "initial" | "date" | "date_full" | "taken";
 
 export const dayKey = (t: number | Date) => new Date(+t - 4 * HOUR).toISOString().slice(0, 10);
@@ -34,16 +40,23 @@ export function isHoliday(day: string): boolean {
   return [-48, -47, -3, -2].some((offset) => addDays(sunday, offset) === day);
 }
 
-/** Tramos de atención del día: el horario configurado o, si no hay, L–V 8–12 y 14–18, sábado 8–12. */
+/** Tramos de atención del día según el horario configurado o el predeterminado del panel. */
 function blocks(day: string, hours: Hours | null): [string, string][] {
-  const wd = weekday(day);
-  if (hours) {
-    if (!hours.days.includes(wd)) return [];
-    return hours.breakFrom && hours.breakTo ? [[hours.from, hours.breakFrom], [hours.breakTo, hours.to]] : [[hours.from, hours.to]];
-  }
-  if (wd === 0) return [];
-  return wd === 6 ? [["08:00", "12:00"]] : [["08:00", "12:00"], ["14:00", "18:00"]];
+  const h = hours ?? DEFAULT_HOURS;
+  if (!h.days.includes(weekday(day))) return [];
+  return h.breakFrom && h.breakTo ? [[h.from, h.breakFrom], [h.breakTo, h.to]] : [[h.from, h.to]];
 }
+
+/** ¿El rato cae entero dentro del horario de atención (y no es feriado)? */
+export function withinHours(start: number, end: number, hours: Hours | null): boolean {
+  const day = dayKey(start);
+  return !isHoliday(day) && blocks(day, hours).some(([from, to]) => start >= instant(day, from) && end <= instant(day, to));
+}
+
+export const overlaps = (ranges: Range[], start: number, end: number) => ranges.some((r) => start < r.end && end > r.start);
+/** Ocupado para el paciente, o sin ningún médico libre. */
+export const taken = (a: Pick<Agenda, "busy" | "doctors">, start: number, end: number) =>
+  overlaps(a.busy, start, end) || (!!a.doctors?.length && a.doctors.every((d) => overlaps(d, start, end)));
 
 /** Inicios libres de un día, cada 30 min desde el comienzo de cada tramo. */
 export function daySlots(day: string, a: Agenda): number[] {
@@ -54,7 +67,7 @@ export function daySlots(day: string, a: Agenda): number[] {
   for (const [from, to] of blocks(day, a.hours)) {
     for (let at = instant(day, from); at + length <= instant(day, to); at += STEP) {
       if (at < earliest || at === a.currentStart.getTime()) continue;
-      if (a.busy.some((r) => at < r.end && at + length > r.start)) continue;
+      if (taken(a, at, at + length)) continue;
       out.push(at);
     }
   }
