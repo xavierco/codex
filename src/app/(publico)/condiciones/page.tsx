@@ -13,7 +13,7 @@ export default function CondicionesPage() {
     <main className="page narrow-page">
       <Brand />
       <h1>Condiciones del servicio</h1>
-      <p className="muted">Última actualización: 23 de diciembre de 2026</p>
+      <p className="muted">Última actualización: 26 de diciembre de 2026</p>
 
       <section>
         <h2>1. El servicio</h2>
@@ -25,6 +25,7 @@ export default function CondicionesPage() {
         <ul>
           <li>El odontólogo es responsable de los datos que registra sobre sus pacientes y de su exactitud.</li>
           <li>El odontólogo debe contar con el consentimiento de sus pacientes para tratar sus datos y para enviarles mensajes por WhatsApp.</li>
+          <li>El Asistente IA de WhatsApp es opcional y está apagado hasta que el consultorio lo habilita. Al habilitarlo, los mensajes de ese chat se procesan mediante un proveedor externo (Anthropic) solo para gestionar citas y responder consultas; el odontólogo debe informarlo a sus pacientes. Ver la <Link href="/privacidad">Política de privacidad</Link>.</li>
           <li>La historia clínica y las decisiones profesionales son responsabilidad exclusiva del odontólogo.</li>
         </ul>
       </section>

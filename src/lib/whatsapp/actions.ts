@@ -81,7 +81,7 @@ export async function slotOffered(from: string, payload: string | undefined): Pr
   if (!t?.movable) return false;
   const start = new Date(Number(m[2]) * 1000);
   if (start.getTime() <= Date.now()) return false;
-  const day = await daySchedule(t, dateKey(start), t.minutes);
+  const day = await daySchedule(t, dateKey(start), t.minutes, new Date(), undefined, t.doctorId);
   return day.free.includes(timeKey(start));
 }
 
@@ -89,7 +89,7 @@ export async function slotOffered(from: string, payload: string | undefined): Pr
 export async function moveByPatient(query: Query, t: Target, start: Date): Promise<string | null> {
   const user = actor(t);
   try {
-    await assertFree(query, user, start, new Date(start.getTime() + t.minutes * 60_000));
+    await assertFree(query, user, start, new Date(start.getTime() + t.minutes * 60_000), "", t.doctorId);
   } catch (error) {
     if (error instanceof UserError) return null;
     throw error;

@@ -12,7 +12,7 @@ type Props = { action: (s: FormState, f: FormData) => Promise<FormState>; balanc
 export default function PaymentForm({ action, balance, today, tasa }: Props) {
   const [rate, setRate] = useState(tasa.valor);
   return (
-    <ActionForm action={action} submit="Registrar pago" resetOnOk>
+    <ActionForm action={action} submit="Registrar pago" resetOnOk idempotent>
       <div className="row">
         <label>Fecha <input type="date" name="date" defaultValue={today} max={today} required /></label>
         <CampoTasa inicial={tasa} etiqueta="Tasa BCV" requerido onValor={setRate} />

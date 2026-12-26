@@ -146,7 +146,13 @@ export async function changeStatus(user: User, id: string, next: Status, now: Da
     if (BUSY.includes(next) && !BUSY.includes(current.status)) {
       await assertFree(query, user, new Date(current.starts_at), new Date(current.ends_at), id, current.doctor_id);
     }
-    await query("update appointments set status=$2, updated_at=now() where id=$1", [id, next]);
+    // waitlist_pending: wa-worker ofrece el rato a la lista de espera en su siguiente ciclo, sin frenar al panel.
+    await query(
+      `update appointments a set status=$2, updated_at=now(),
+         waitlist_pending = $3::boolean and a.starts_at > $4::timestamptz and exists (select 1 from wa_sessions w where w.clinic_id=a.clinic_id and w.enabled)
+       where a.id=$1`,
+      [id, next, next === "Cancelada", now.toISOString()],
+    );
     await audit(query, user, "cita_estado", "appointment", id, `${current.status} → ${next}`);
   });
   if (next === "Cancelada") await notifyWhatsapp(id, false);

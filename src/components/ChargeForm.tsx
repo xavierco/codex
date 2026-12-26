@@ -42,7 +42,7 @@ export default function ChargeForm({ action, patientId, today, tasa, services, b
   };
 
   return (
-    <ActionForm action={action} submit={textoGuardar(lines, pago, rate)}>
+    <ActionForm action={action} submit={textoGuardar(lines, pago, rate)} idempotent>
       <input type="hidden" name="patient_id" value={patientId} />
       <MedicoSelect key={elegido} opciones={medicos} actual={elegido} onChange={setElegido} />
       {services.length > 0 && (

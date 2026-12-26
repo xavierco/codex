@@ -4,6 +4,7 @@ import { FormEvent, ReactNode, startTransition, useActionState, useEffect, useRe
 import type { FormState } from "@/app/actions";
 import { Errores } from "@/components/Campo";
 import { esVersionVieja, MSG_VERSION } from "@/components/VersionNueva";
+import { type OpKey, opKeyFor } from "@/lib/op-key";
 
 type Props = {
   action: (state: FormState, form: FormData) => Promise<FormState>;
@@ -16,15 +17,20 @@ type Props = {
   onOk?: (state: FormState) => void;
   /** Ajusta los datos antes de enviarlos; si devuelve texto, es un error y no se envía. */
   prepare?: (data: FormData) => Promise<string | void>;
+  /** Cobros y pagos: envía `op_key` para que un reintento o un doble clic no guarde dos veces. */
+  idempotent?: boolean;
 };
 
-export default function ActionForm({ action, children, submit, className = "stack", buttonClass = "button primary", resetOnOk, confirm, onOk, prepare }: Props) {
+export default function ActionForm({ action, children, submit, className = "stack", buttonClass = "button primary", resetOnOk, confirm, onOk, prepare, idempotent }: Props) {
+  const operacion = useRef<OpKey | null>(null);
   // Con una pantalla de antes de actualizar, el envío no queda mudo ni borra lo escrito.
   const [state, formAction, pending] = useActionState(async (previo: FormState, datos: FormData): Promise<FormState> => {
     try {
       return await action(previo, datos);
     } catch (error) {
       if (esVersionVieja(error)) return { error: MSG_VERSION };
+      // Se cortó la conexión: el formulario queda como está y, al reintentar, la misma clave evita el duplicado.
+      if (idempotent && error instanceof TypeError) return { error: "No se pudo confirmar. Revise la conexión y vuelva a intentarlo sin cambiar los datos: no se guardará dos veces." };
       throw error;
     }
   }, {});
@@ -35,6 +41,7 @@ export default function ActionForm({ action, children, submit, className = "stac
 
   useEffect(() => {
     if (!state.ok) return;
+    operacion.current = null; // guardado: lo que siga es otra operación
     if (resetOnOk) ref.current?.reset();
     onOk?.(state);
     // Solo al llegar una respuesta nueva.
@@ -64,6 +71,10 @@ export default function ActionForm({ action, children, submit, className = "stac
     const problem = (await prepare?.(data)) || "";
     setLocalError(problem);
     if (problem) return;
+    if (idempotent) {
+      operacion.current = opKeyFor(operacion.current, data);
+      data.set("op_key", operacion.current.key);
+    }
     startTransition(() => formAction(data));
   }
 

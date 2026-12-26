@@ -77,6 +77,7 @@ export async function createChargeAction(_: FormState, form: FormData): Promise<
       billAddress: text(form, "bill_address"),
       payment: payment(form),
       doctorId: form.has("doctor_id") ? text(form, "doctor_id") : undefined,
+      opKey: text(form, "op_key") || undefined,
     });
   } catch (error) {
     if (error instanceof UserError) return { error: error.message };
@@ -86,7 +87,7 @@ export async function createChargeAction(_: FormState, form: FormData): Promise<
 }
 
 export async function addPaymentAction(chargeId: string, _: FormState, form: FormData): Promise<FormState> {
-  return run("addPaymentAction", (user) => addPayment(user, chargeId, payment(form)), "Pago registrado.", `/caja/cobros/${chargeId}`);
+  return run("addPaymentAction", (user) => addPayment(user, chargeId, payment(form), text(form, "op_key") || undefined), "Pago registrado.", `/caja/cobros/${chargeId}`);
 }
 
 export async function invoiceAction(chargeId: string, creditNote: boolean, _: FormState, form: FormData): Promise<FormState> {

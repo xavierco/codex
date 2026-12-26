@@ -30,12 +30,11 @@ describe("fechas en español", () => {
 });
 
 describe("disponibilidad", () => {
-  it("sin horario configurado: L–V 8–12 y 2–6, sábado 8–12, domingo y feriados cerrados", () => {
+  it("sin horario configurado (como el panel): L–V 8–12 y 1–5; sábado, domingo y feriados cerrados", () => {
     const monday = daySlots("2027-01-04", agenda());
     expect(monday).toHaveLength(16);
-    expect(monday[8]).toBe(instant("2027-01-04", "14:00"));
-    expect(daySlots("2027-01-02", agenda())).toHaveLength(8);
-    for (const closed of ["2026-12-27", "2026-12-31", "2027-01-01"]) expect(daySlots(closed, agenda())).toEqual([]);
+    expect(monday[8]).toBe(instant("2027-01-04", "13:00"));
+    for (const closed of ["2027-01-02", "2026-12-27", "2026-12-31", "2027-01-01"]) expect(daySlots(closed, agenda())).toEqual([]);
   });
   it("respeta el horario configurado", () => {
     const hours = { days: [0], from: "09:00", to: "11:00", breakFrom: "", breakTo: "" };
@@ -47,19 +46,20 @@ describe("disponibilidad", () => {
     const a = agenda({ busy, minutes: 60 });
     const times = daySlots("2026-12-28", a).map((t) => local(new Date(t).toISOString()).slice(11));
     expect(times.slice(0, 2)).toEqual(["10:00", "10:30"]); // 08:00 es la actual y 08:30 chocaría
-    expect(daySlots("2026-12-26", agenda())).toEqual([instant("2026-12-26", "11:00"), instant("2026-12-26", "11:30")]);
+    const today = agenda({ now: new Date(instant("2026-12-28", "10:00")), currentStart: new Date(0) });
+    expect(daySlots("2026-12-28", today)[0]).toBe(instant("2026-12-28", "11:00"));
     expect(isFree(instant("2026-12-28", "09:30"), a)).toBe(false);
     expect(isFree(instant("2026-12-28", "10:00"), a)).toBe(true);
   });
   it("los más cercanos: 4, máximo 2 por día", () => {
     const { slots } = proposeSlots(agenda());
-    expect(slots.map((s) => local(s.starts_at))).toEqual(["2026-12-26 11:00", "2026-12-26 11:30", "2026-12-28 08:30", "2026-12-28 14:00"]);
+    expect(slots.map((s) => local(s.starts_at))).toEqual(["2026-12-28 08:30", "2026-12-28 13:00", "2026-12-29 08:00", "2026-12-29 13:00"]);
     expect(slots.map((s) => s.idx)).toEqual([1, 2, 3, 4]);
   });
   it("día pedido; si no hay, desde el siguiente", () => {
     const day = proposeSlots(agenda(), "2027-01-04");
     expect(day.context).toBe("date");
-    expect(day.slots.map((s) => local(s.starts_at).slice(11))).toEqual(["08:00", "08:30", "14:00", "14:30"]);
+    expect(day.slots.map((s) => local(s.starts_at).slice(11))).toEqual(["08:00", "08:30", "13:00", "13:30"]);
     const sunday = proposeSlots(agenda(), "2026-12-27");
     expect(sunday.context).toBe("date_full");
     expect(sunday.slots.every((s) => dayKey(Date.parse(s.starts_at)) > "2026-12-27" && weekday(dayKey(Date.parse(s.starts_at))) !== 0)).toBe(true);
@@ -72,7 +72,7 @@ describe("mensajes", () => {
     const text = renderMessage("ack_reschedule_offer", { ...v, offer: { context, requestedDate: "2027-01-02", slots: proposeSlots(agenda()).slots } });
     expect(text).toContain("*Ana Prueba*");
     expect(text).not.toContain("Doc.");
-    expect(text).toContain("*4* Lunes, 28/12 · 2:00 p. m.\n");
+    expect(text).toContain("*4* Martes, 29/12 · 1:00 p. m.\n");
     expect(text).toContain("(*1*–*4*)");
     expect(text).not.toMatch(/[ap]\.\s?m\.\*?\./);
     expect(text).toContain("*Consultorio de Prueba*");

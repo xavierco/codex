@@ -48,6 +48,22 @@ const lockMoney = (query: Query, user: User) => query("select pg_advisory_xact_l
 
 const number = (value: unknown) => Number(value);
 
+/**
+ * La misma operación (misma clave del formulario) se guarda una sola vez: un reintento devuelve lo ya creado.
+ * Se llama con la caja bloqueada. Sin clave válida (pantallas anteriores) se guarda como siempre.
+ */
+async function once(query: Query, user: User, opKey: string | undefined, kind: string, create: () => Promise<string>): Promise<string> {
+  if (!opKey || !/^[A-Za-z0-9-]{8,64}$/.test(opKey)) return create();
+  const [done] = await query<{ kind: string; result_id: string }>("select kind, result_id from money_ops where clinic_id=$1 and op_key=$2", [user.clinicId, opKey]);
+  if (done) {
+    if (done.kind !== kind) throw new UserError("Actualice la pantalla y vuelva a intentarlo.");
+    return done.result_id;
+  }
+  const id = await create();
+  await query("insert into money_ops (clinic_id, op_key, kind, result_id) values ($1,$2,$3,$4)", [user.clinicId, opKey, kind, id]);
+  return id;
+}
+
 const CHARGE_SELECT = `select c.id, c.patient_id, p.full_name as patient_name, to_char(c.on_date,'YYYY-MM-DD') as on_date, c.items, c.rate::text as rate,
   c.total_usd_cents, c.total_bs_cents, c.bill_name, c.bill_id, c.bill_address, c.doctor_id, c.doctor_name, c.doctor_specialty, c.created_at,
   coalesce((select sum(y.usd_cents) from payments y where y.charge_id=c.id
@@ -120,6 +136,7 @@ export type ChargeInput = {
   billAddress?: string;
   payment?: PaymentInput;
   doctorId?: string;
+  opKey?: string;
 };
 
 export function createCharge(user: User, input: ChargeInput) {
@@ -128,43 +145,47 @@ export function createCharge(user: User, input: ChargeInput) {
   if (!lines.length) throw new UserError("Agregue al menos un concepto.");
   return transaction(async (query) => {
     await lockMoney(query, user);
-    const patient = await getPatient(user, input.patientId, query);
-    if (!patient) throw new UserError("Paciente no encontrado.");
-    const day = operationDate(input.date);
-    const rate = await operationRate(user, day, input.rate, query);
-    const items: Item[] = lines.map((line) => {
-      const usd = parseCents(line.usd);
-      if (!line.name.trim() || !usd) throw new UserError("Cada concepto necesita descripción y precio en USD.");
-      return { name: line.name.trim().slice(0, 160), usd_cents: usd, bs_cents: bsFromUsd(usd, rate) };
+    return once(query, user, input.opKey, "cobro", async () => {
+      const patient = await getPatient(user, input.patientId, query);
+      if (!patient) throw new UserError("Paciente no encontrado.");
+      const day = operationDate(input.date);
+      const rate = await operationRate(user, day, input.rate, query);
+      const items: Item[] = lines.map((line) => {
+        const usd = parseCents(line.usd);
+        if (!line.name.trim() || !usd) throw new UserError("Cada concepto necesita descripción y precio en USD.");
+        return { name: line.name.trim().slice(0, 160), usd_cents: usd, bs_cents: bsFromUsd(usd, rate) };
+      });
+      const doctorId = await doctorDe(query, user, input.doctorId);
+      const firma = await datosDe(query, user, doctorId);
+      const id = newId("cob");
+      const document = patient.id_number ? `${patient.id_type}-${patient.id_number}` : "";
+      await query(
+        `insert into charges (id, clinic_id, patient_id, on_date, items, rate, total_usd_cents, total_bs_cents, bill_name, bill_id, bill_address, created_by, doctor_id, doctor_name, doctor_specialty)
+         values ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+        [id, user.clinicId, patient.id, day, JSON.stringify(items), rate,
+          items.reduce((t, i) => t + i.usd_cents, 0), items.reduce((t, i) => t + i.bs_cents, 0),
+          (input.billName?.trim() || patient.full_name).slice(0, 120), (input.billId?.trim() || document).slice(0, 20),
+          (input.billAddress?.trim() || patient.address || "").slice(0, 200), user.id, doctorId, firma.nombre, firma.especialidad],
+      );
+      await audit(query, user, "cobro_creado", "charge", id, await fechaValorDe(user, rate, day, query));
+      if (input.payment?.amount.trim()) {
+        await insertPayment(query, user, (await getCharge(user, id, query))!, { ...input.payment, date: day, rate });
+      }
+      return id;
     });
-    const doctorId = await doctorDe(query, user, input.doctorId);
-    const firma = await datosDe(query, user, doctorId);
-    const id = newId("cob");
-    const document = patient.id_number ? `${patient.id_type}-${patient.id_number}` : "";
-    await query(
-      `insert into charges (id, clinic_id, patient_id, on_date, items, rate, total_usd_cents, total_bs_cents, bill_name, bill_id, bill_address, created_by, doctor_id, doctor_name, doctor_specialty)
-       values ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
-      [id, user.clinicId, patient.id, day, JSON.stringify(items), rate,
-        items.reduce((t, i) => t + i.usd_cents, 0), items.reduce((t, i) => t + i.bs_cents, 0),
-        (input.billName?.trim() || patient.full_name).slice(0, 120), (input.billId?.trim() || document).slice(0, 20),
-        (input.billAddress?.trim() || patient.address || "").slice(0, 200), user.id, doctorId, firma.nombre, firma.especialidad],
-    );
-    await audit(query, user, "cobro_creado", "charge", id, await fechaValorDe(user, rate, day, query));
-    if (input.payment?.amount.trim()) {
-      await insertPayment(query, user, (await getCharge(user, id, query))!, { ...input.payment, date: day, rate });
-    }
-    return id;
   });
 }
 
-export function addPayment(user: User, chargeId: string, input: PaymentInput) {
+export function addPayment(user: User, chargeId: string, input: PaymentInput, opKey?: string) {
   requireCaja(user);
   return transaction(async (query) => {
     await lockMoney(query, user);
-    const charge = await getCharge(user, chargeId, query);
-    if (!charge) throw new UserError("Cobro no encontrado.");
-    if (charge.voided) throw new UserError("Ese cobro está anulado.");
-    return insertPayment(query, user, charge, input);
+    return once(query, user, opKey, `pago:${chargeId}`, async () => {
+      const charge = await getCharge(user, chargeId, query);
+      if (!charge) throw new UserError("Cobro no encontrado.");
+      if (charge.voided) throw new UserError("Ese cobro está anulado.");
+      return insertPayment(query, user, charge, input);
+    });
   });
 }
 

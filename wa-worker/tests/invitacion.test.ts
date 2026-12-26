@@ -94,7 +94,7 @@ describe("respuesta a la invitación a agendar", () => {
       expect(await appts()).toHaveLength(1);
     });
 
-  it.each([["lunes", "lunes, 11/01"], ["mañana", "martes, 05/01"], ["para el martes", "martes, 05/01"], ["30/01", "sábado, 30/01"]])(
+  it.each([["lunes", "lunes, 11/01"], ["mañana", "martes, 05/01"], ["para el martes", "martes, 05/01"], ["29/01", "viernes, 29/01"]])(
     "«%s»: horarios de ese día sin saludo", async (text, day) => {
       await ana();
       await invited();

@@ -1,7 +1,7 @@
 // Fase 4: agendamiento entrante y lista de espera (0 % IA). Todo corre dentro de la transacción con el candado de agenda
 // del consultorio (el mismo del panel): por eso no puede haber doble reserva.
 import { randomUUID } from "node:crypto";
-import { addDays, dayKey, daySlots, instant, proposeSlots, SEARCH_DAYS, type Agenda, type Hours, type Slot } from "./availability.js";
+import { addDays, dayKey, daySlots, instant, overlaps, proposeSlots, SEARCH_DAYS, taken, withinHours, type Agenda, type Hours, type Slot } from "./availability.js";
 import { listActiveBranches, type Branch } from "./branches.js";
 import { BOOKING_KINDS, type BookingKind, type BookingPayload } from "./booking-messages.js";
 import type { BookingReply } from "./booking.js";
@@ -95,19 +95,25 @@ export async function say(c: Ctx, kind: BookingKind, payload: BookingPayload, o:
   return rows.length > 0;
 }
 
+/** Médicos activos además del dueño (que es `null`). Vacío = consultorio de un solo odontólogo. */
+const extraDoctors = async (c: Ctx) =>
+  (await c.q<{ id: string }>("select id from doctors where clinic_id=$1 and active order by created_at, id", [c.clinicId])).map((d) => d.id);
+
 export async function agenda(c: Ctx, patientId: string | null, from: string | null): Promise<Agenda> {
   const today = dayKey(c.now);
   const until = addDays(from && from > today ? from : today, SEARCH_DAYS + 2);
   const [clinic] = await c.q<{ hours: Hours | null }>("select hours from clinics where id=$1", [c.clinicId]);
-  const busy = await c.q<{ starts_at: Date; ends_at: Date }>(
-    `select o.starts_at, o.ends_at from appointments o
-     where o.clinic_id=$1 and o.status = any($2) and o.ends_at > $3::timestamptz and o.starts_at < $4::timestamptz
-       and (o.patient_id=$5 or o.doctor_id is null or not exists (select 1 from doctors d where d.clinic_id=$1 and d.active))`,
-    [c.clinicId, BUSY, iso(c.now), iso(instant(until, "00:00")), patientId],
+  const rows = await c.q<{ starts_at: Date; ends_at: Date; patient_id: string; doctor_id: string | null }>(
+    `select starts_at, ends_at, patient_id, doctor_id from appointments
+     where clinic_id=$1 and status = any($2) and ends_at > $3::timestamptz and starts_at < $4::timestamptz`,
+    [c.clinicId, BUSY, iso(c.now), iso(instant(until, "00:00"))],
   );
+  const range = (r: { starts_at: Date; ends_at: Date }) => ({ start: new Date(r.starts_at).getTime(), end: new Date(r.ends_at).getTime() });
+  const extra = await extraDoctors(c);
   return {
     hours: clinic?.hours?.days?.length ? clinic.hours : null,
-    busy: busy.map((r) => ({ start: new Date(r.starts_at).getTime(), end: new Date(r.ends_at).getTime() })),
+    busy: rows.filter((r) => !extra.length || r.patient_id === patientId).map(range),
+    ...(extra.length ? { doctors: [null, ...extra].map((d) => rows.filter((r) => r.doctor_id === d).map(range)) } : {}),
     minutes: MINUTES, now: c.now, currentStart: new Date(0),
   };
 }
@@ -115,8 +121,21 @@ export async function agenda(c: Ctx, patientId: string | null, from: string | nu
 /** ¿Sigue libre ese rato? Vale aunque la cita liberada no caiga en la rejilla de media hora. */
 async function stillFree(c: Ctx, patientId: string | null, start: number, end: number): Promise<boolean> {
   if (start <= c.now.getTime()) return false;
-  const a = await agenda(c, patientId, dayKey(start));
-  return !a.busy.some((r) => start < r.end && end > r.start);
+  return !taken(await agenda(c, patientId, dayKey(start)), start, end);
+}
+
+/** Médico libre para la cita nueva: el de la última cita del paciente si puede; si no, el dueño o el siguiente. */
+async function freeDoctor(c: Ctx, patientId: string | null, start: number, end: number): Promise<string | null> {
+  const extra = await extraDoctors(c);
+  if (!extra.length) return null;
+  const { doctors } = await agenda(c, patientId, dayKey(start));
+  const free = [null, ...extra].filter((_, i) => !overlaps(doctors![i], start, end));
+  if (!free.length) throw new Error("sin_medico_libre");
+  const [last] = await c.q<{ doctor_id: string | null }>(
+    "select doctor_id from appointments where clinic_id=$1 and patient_id=$2 and status = any($3) order by starts_at desc limit 1",
+    [c.clinicId, patientId, BUSY],
+  );
+  return last && free.includes(last.doctor_id) ? last.doctor_id : free[0];
 }
 
 /** Calcula las opciones, las guarda en la sesión y las envía. */
@@ -132,7 +151,7 @@ export async function offerSlots(
     return { action: "booking_no_slots", review: true };
   }
   // La lista de espera solo tiene sentido si ese día todavía hay horas que alguien podría liberar.
-  let waitlist = context === "date_full" && daySlots(requested!, { ...a, busy: [] }).length > 0;
+  let waitlist = context === "date_full" && daySlots(requested!, { ...a, busy: [], doctors: undefined }).length > 0;
   if (waitlist && patientId) {
     const [p] = await c.q<{ whatsapp_opt_in: boolean | null }>("select whatsapp_opt_in from patients where id=$1 and clinic_id=$2", [patientId, c.clinicId]);
     waitlist = p?.whatsapp_opt_in !== false;
@@ -223,11 +242,12 @@ export async function insertAppointment(c: Ctx, patientId: string | null, start:
   if (c.dry) return null;
   const id = `cita-${randomUUID()}`;
   const user = await author(c);
+  const doctorId = await freeDoctor(c, patientId, Date.parse(start), Date.parse(end));
   await c.q(
-    `insert into appointments (id, clinic_id, patient_id, starts_at, ends_at, reason, status, created_by, branch_id)
+    `insert into appointments (id, clinic_id, patient_id, starts_at, ends_at, reason, status, created_by, branch_id, doctor_id)
      values ($1,$2,$3,$4,$5,'Solicitada por WhatsApp','Confirmada',$6,
-       coalesce($7::text, (select min(id) from clinic_branches where clinic_id=$2 and is_active having count(*)=1)))`,
-    [id, c.clinicId, patientId, start, end, user, branchId],
+       coalesce($7::text, (select min(id) from clinic_branches where clinic_id=$2 and is_active having count(*)=1)),$8)`,
+    [id, c.clinicId, patientId, start, end, user, branchId, doctorId],
   );
   await audit(c, user, "cita_creada", "appointment", id, `Agendada ${BY_PATIENT}`);
   await c.q("update wa_waitlist set status='canceled', updated_at=clock_timestamp() where clinic_id=$1 and patient_id=$2 and desired_date=$3 and status='waiting'",
@@ -549,7 +569,30 @@ export async function sweep(c: Omit<Ctx, "phone" | "dry">): Promise<number> {
     await c.q("update wa_outbound set status='skipped' where clinic_id=$1 and kind='waitlist_offer' and payload->>'waitlistId'=$2 and status='queued'", [c.clinicId, w.id]);
     await offerWaitlist(ctx, new Date(w.starts_at), new Date(w.ends_at));
   }
+  await offerPanelCancellations(c);
   return due.length;
+}
+
+/** El panel marcó citas canceladas: el rato se ofrece a la lista de espera igual que al cancelar por WhatsApp. */
+async function offerPanelCancellations(c: Omit<Ctx, "phone" | "dry">): Promise<void> {
+  const freed = await c.q<{ status: string; starts_at: Date; ends_at: Date; phone: string }>(
+    `update appointments a set waitlist_pending=false from patients p
+     where a.clinic_id=$1 and a.waitlist_pending and p.id=a.patient_id and p.clinic_id=a.clinic_id
+     returning a.status, a.starts_at, a.ends_at, coalesce(nullif(p.phone,''), p.guardian_phone, '') as phone`,
+    [c.clinicId],
+  );
+  if (!freed.length) return;
+  const [w] = await c.q<{ dry_run: boolean; hours: Hours | null }>(
+    "select w.dry_run, k.hours from wa_sessions w join clinics k on k.id=w.clinic_id where w.clinic_id=$1", [c.clinicId]);
+  if (!w) return;
+  for (const a of freed) {
+    const start = new Date(a.starts_at), end = new Date(a.ends_at);
+    const offered = Math.min(end.getTime(), start.getTime() + MINUTES * 60_000);
+    if (a.status !== "Cancelada" || !withinHours(start.getTime(), offered, w.hours?.days?.length ? w.hours : null)) continue;
+    // Quien canceló no recibe la oferta de su propio horario.
+    const digits = a.phone.replace(/\D/g, "");
+    await offerWaitlist({ ...c, phone: digits ? `58${digits.slice(-10)}` : "", dry: w.dry_run !== false }, start, end);
+  }
 }
 
 /** BAJA o recepción escribiendo: se cierra la conversación de agendamiento. */

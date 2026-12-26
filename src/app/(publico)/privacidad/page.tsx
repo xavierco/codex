@@ -13,7 +13,7 @@ export default function PrivacidadPage() {
     <main className="page narrow-page">
       <Brand />
       <h1>Política de privacidad</h1>
-      <p className="muted">Última actualización: 25 de diciembre de 2026</p>
+      <p className="muted">Última actualización: 26 de diciembre de 2026</p>
 
       <section>
         <h2>1. Quiénes somos</h2>
@@ -49,14 +49,15 @@ export default function PrivacidadPage() {
         <ul>
           <li>Solo se envían a pacientes que hayan dado su consentimiento.</li>
           <li>Contienen el nombre de pila, la fecha y hora de la cita y el nombre del consultorio. Nunca contienen información clínica.</li>
-          <li>Se envían mediante la API de WhatsApp Business de Meta.</li>
+          <li>Se envían por WhatsApp: mediante la API de WhatsApp Business de Meta o desde el número del consultorio vinculado con WhatsApp Web.</li>
+          <li>Si el consultorio habilita el <strong>Asistente IA de WhatsApp</strong>, los mensajes se procesan mediante un proveedor externo de inteligencia artificial (Anthropic), únicamente para gestionar citas y responder consultas del consultorio. Para ello pueden enviarse el texto que escriba el paciente, su nombre, sexo registrado, documento parcialmente oculto y citas. Lo que el paciente escriba en el chat (por ejemplo su cédula o un síntoma) se procesa tal como lo escribe. No se envían la historia clínica ni los archivos.</li>
           <li>El paciente puede dejar de recibirlos respondiendo <strong>STOP</strong> o <strong>BAJA</strong>, o pulsando “Dejar de recibir”. A partir de ese momento no recibirá más mensajes.</li>
         </ul>
       </section>
 
       <section>
         <h2>5. Compartición de datos</h2>
-        <p>No vendemos ni compartimos datos con terceros, salvo con Meta (WhatsApp), para entregar los mensajes, y con el proveedor de alojamiento, para mantener el servicio. También con Resend, para enviar correos, y con Anthropic, que procesa las preguntas del chat de soporte. Y con Google Drive, donde se guardan las copias de seguridad cifradas.</p>
+        <p>No vendemos ni compartimos datos con terceros, salvo con Meta (WhatsApp), para entregar los mensajes, y con el proveedor de alojamiento, para mantener el servicio. También con Resend, para enviar correos, y con Anthropic, que procesa las preguntas del chat de soporte y, solo si el consultorio habilita el Asistente IA de WhatsApp, los mensajes de ese chat. Y con Google Drive, donde se guardan las copias de seguridad cifradas.</p>
       </section>
 
       <section>
