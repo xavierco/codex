@@ -18,12 +18,12 @@ export type ReviewItem = {
 /**
  * Respuestas de WhatsApp que necesitan una persona, de la clínica del usuario.
  * Solo datos de la cita y del paciente: nunca se muestra texto libre de los mensajes (no se guarda).
- * Solo salen filas con cita asociada, porque clinic_id se rellena únicamente desde la cita.
+ * clinic_id se rellena desde la cita o desde la conversación de agendamiento (que puede no tener cita todavía).
  */
 export async function reviewList(user: User, now: Date = new Date()): Promise<ReviewItem[]> {
   const rows = await sql<Omit<ReviewItem, "received_at" | "starts_at"> & { received_at: Date; starts_at: Date | null }>(
     `select i.id, i.received_at, i.action, i.appointment_id, a.starts_at, p.full_name as patient_name,
-       coalesce(p.phone, p.guardian_phone) as phone
+       coalesce(p.phone, p.guardian_phone, case when i.intent = 'booking' then '+' || i.from_phone end) as phone
      from wa_inbound i
        left join appointments a on a.id = i.appointment_id
        left join patients p on p.id = a.patient_id

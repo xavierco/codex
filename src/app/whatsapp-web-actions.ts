@@ -1,0 +1,39 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import type { FormState } from "@/app/actions";
+import { UserError } from "@/lib/core";
+import { requirePermiso } from "@/lib/guardas";
+import { waConnect, waDisconnect, waRegenerateQr, waSetEnabled } from "@/lib/whatsapp/web";
+
+async function respond(fn: () => Promise<string>): Promise<FormState> {
+  try {
+    const ok = await fn();
+    revalidatePath("/ajustes/whatsapp");
+    return { ok };
+  } catch (error) {
+    if (error instanceof UserError) return { error: error.message };
+    throw error;
+  }
+}
+
+// El consultorio sale siempre del usuario con sesión, nunca del formulario.
+export async function waConnectAction(_: FormState, __: FormData): Promise<FormState> {
+  const user = await requirePermiso("waConnectAction");
+  return respond(() => waConnect(user));
+}
+
+export async function waRegenerateAction(_: FormState, __: FormData): Promise<FormState> {
+  const user = await requirePermiso("waRegenerateAction");
+  return respond(() => waRegenerateQr(user));
+}
+
+export async function waDisconnectAction(_: FormState, __: FormData): Promise<FormState> {
+  const user = await requirePermiso("waDisconnectAction");
+  return respond(() => waDisconnect(user));
+}
+
+export async function waToggleAction(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requirePermiso("waToggleAction");
+  return respond(() => waSetEnabled(user, form.get("enabled") === "true"));
+}

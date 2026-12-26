@@ -4,3 +4,7 @@ data/
 next-env.d.ts
 *.tsbuildinfo
 .env*
+
+# WhatsApp Web: credenciales de sesión por consultorio (sensibles)
+wa-worker/sessions/
+wa-worker/node_modules/

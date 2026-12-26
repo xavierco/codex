@@ -53,6 +53,7 @@ export const PERMISOS = {
   "/pacientes/nuevo": "equipo",
   "/pacientes/importar": "dueno",
   "/ajustes/precios/importar": "dueno",
+  "/ajustes/whatsapp": "dueno",
   "/pacientes/[id]": "equipo",
   "/pacientes/[id]/editar": "equipo",
   "/pacientes/[id]/archivos": "clinico",
@@ -170,6 +171,10 @@ export const PERMISOS = {
   removeObligationAction: "dueno",
   addDocumentAction: "dueno",
   archiveDocumentAction: "dueno",
+  waConnectAction: "dueno",
+  waRegenerateAction: "dueno",
+  waDisconnectAction: "dueno",
+  waToggleAction: "dueno",
 
   // API
   "GET /api/version": "publico",

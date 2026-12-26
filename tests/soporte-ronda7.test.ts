@@ -9,6 +9,9 @@ import { confirmaPasos, mismaFalla, repitePaso, yaProbo } from "@/lib/support/pr
 import { ANOTADO_PROBADO, noSeReproduce, POR_PROBAR, PREGUNTA_RESUELTO, REABIERTA } from "@/lib/support/textos";
 import { formatDate, addDays, dateKey } from "@/lib/time";
 
+// Sin esto la prueba dependía de si existía .next/BUILD_ID (es decir, de haber compilado antes).
+vi.mock("@/lib/version", () => ({ version: () => "dev" }));
+
 const ia = vi.hoisted(() => ({ llamadas: [] as { system: { text: string }[] }[], salida: {} as Record<string, unknown> }));
 vi.mock("@anthropic-ai/sdk", () => ({
   default: class {

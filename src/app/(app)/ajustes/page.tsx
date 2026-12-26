@@ -50,6 +50,11 @@ export default async function SettingsPage() {
         <span><strong>Usuarios</strong><br /><span className="muted small">Médicos y asistentes</span></span>
         <span className="button primary">Abrir ›</span>
       </Link>
+      <Link className="card acceso-usuarios" href="/ajustes/whatsapp">
+        <i><Icon name="phone" size={28} /></i>
+        <span><strong>Conectar WhatsApp</strong><br /><span className="muted small">Vincula el número del consultorio con un código QR</span></span>
+        <span className="button primary">Abrir ›</span>
+      </Link>
       <section className="card stack" id="logo">
         <h2>Logo de tu consultorio</h2>
         <p className="muted">Se muestra en el menú de la computadora y arriba en el teléfono.</p>

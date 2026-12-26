@@ -68,19 +68,23 @@ describe("mensajes", () => {
 
   it("dicen cuándo, sin motivo clínico", () => {
     const text = messageText("24h", data, now);
-    expect(text).toContain("Hola María, le recordamos su cita en Consultorio Sonrisa mañana sábado, 6 de marzo a las 9:00");
+    expect(text).toMatch(/^(Buenos días|Buenas tardes|Buenas noches), \*María Pérez\*\.[\s\S]*su cita en Consultorio Sonrisa:\n📅 \*mañana sábado, 6 de marzo\* a las \*9:00/);
     expect(text).toContain("¿Nos confirma");
     expect(messageText("24h", { ...data, confirmed: true }, now)).not.toContain("¿Nos confirma");
-    expect(messageText("2h", { ...data, startsAt: at("2027-03-05", "12:00") }, now)).toContain("es hoy a las 12:00");
-    expect(messageText("2h", data, now)).not.toContain("..");
-    expect(messageText("reprogramar", { ...data, slots: [at("2027-03-08", "08:00")] }, now)).toContain("• lunes, 8 de marzo, 8:00");
+    expect(messageText("2h", { ...data, startsAt: at("2027-03-05", "12:00") }, now)).toContain("*hoy* a las *12:00");
+    for (const kind of ["24h", "2h", "nueva_fecha", "reprogramar"] as const) expect(messageText(kind, data, now)).not.toMatch(/\.\*?\./);
+    expect(messageText("24h", data, at("2027-03-05", "09:00"))).toMatch(/^Buenos días, \*María Pérez\*\./);
+    expect(messageText("24h", data, at("2027-03-05", "15:00"))).toMatch(/^Buenas tardes/);
+    expect(messageText("24h", data, at("2027-03-05", "20:00"))).toMatch(/^Buenas noches/);
+    expect(messageText("24h", data, now)).toContain("¡Le esperamos!\nSaludos cordiales,\n*Consultorio Sonrisa*");
+    expect(messageText("reprogramar", { ...data, slots: [at("2027-03-08", "08:00")] }, now)).toContain("• *lunes, 8 de marzo, 8:00");
   });
 
   it("al representante le habla de la cita del niño", () => {
     const child = visit(5, { phone: null, guardian_phone: "+584160000000", guardian_name: "Dra. Luisa Gómez", patient_name: "Ana Gómez" });
     const { to, about, phone } = contactOf(child);
     expect(phone).toBe("+584160000000");
-    expect(messageText("2h", { ...data, to, about }, now)).toContain("Hola Dra. Luisa, la cita de Ana en");
+    expect(messageText("2h", { ...data, to, about }, now)).toMatch(/, \*Dra\. Luisa Gómez\*\.[\s\S]*la cita de Ana Gómez en/);
   });
 
   it("no ofrece WhatsApp a un fijo", () => {

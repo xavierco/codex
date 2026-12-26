@@ -1,0 +1,26 @@
+{
+  "name": "citadent-wa-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Puente WhatsApp Web (Baileys) multi-consultorio de Citadent Venezuela. Fases 1 y 2: 0% IA, dry-run por defecto.",
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^7.3.1",
+    "pg": "^8.23.1",
+    "pino": "^10.4.0",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "@types/qrcode": "^1.5.6",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

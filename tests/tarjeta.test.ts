@@ -56,8 +56,8 @@ describe("tarjeta de cita", () => {
   });
 
   it("recordatorio según lo que falte; ya enviado muestra la hora y deja repetir", async () => {
-    expect((await tarjeta({ horas: 1 })).todo).toContain(encodeURIComponent("¡Le esperamos!"));
-    expect((await tarjeta()).todo).not.toContain(encodeURIComponent("¡Le esperamos!"));
+    expect((await tarjeta({ horas: 1 })).todo).toContain(encodeURIComponent("ESTOY EN CAMINO"));
+    expect((await tarjeta()).todo).not.toContain(encodeURIComponent("ESTOY EN CAMINO"));
     const enviado = await tarjeta({ visit: { sent: { "24h": new Date() } } });
     expect(enviado.todo).toContain("Recordatorio enviado a las");
     expect(enviado.vista).not.toContain("Enviar recordatorio");
