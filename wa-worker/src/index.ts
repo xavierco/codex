@@ -30,7 +30,7 @@ const brain = cfg.anthropicApiKey
   : undefined;
 const composing = { minMs: cfg.composingMinMs, maxMs: cfg.composingMaxMs };
 const manager: SessionManager = new SessionManager({
-  store, root: cfg.sessionsDir, factory: baileysFactory, log, brain,
+  store, root: cfg.sessionsDir, factory: baileysFactory(store), log, brain,
   replies: { hold: holdChat, dispatch: (clinicId, phone) => runInteractive(clinicId, phone, deps, composing) },
 });
 const deps: Deps = { store, sender: manager, now: () => new Date(), sleep: (ms) => new Promise((r) => setTimeout(r, ms)), random: Math.random, log };

@@ -10,7 +10,7 @@ export type ReminderKind = "r24" | "r2" | "cancel" | "ack_confirm" | "ack_cancel
  * Fase 5.1, pedido espontáneo. `greet`: abre con saludo y tratamiento. `shared`: teléfono de varios pacientes (se nombra
  * al paciente). `later`: hay otra cita después. `already`: quiso confirmar una ya confirmada.
  */
-export type GestionPayload = { gestion?: boolean; greet?: boolean; shared?: boolean; later?: string; already?: boolean };
+export type GestionPayload = { gestion?: boolean; greet?: boolean; shared?: boolean; later?: string; already?: boolean; soft?: boolean };
 export type MessageVars = Omit<GestionPayload, "later"> & {
   name: string; about?: string; doc?: string; clinic: string; startsAt: Date; now?: Date; offer?: OfferVars;
   sex?: string | null; confirmed?: boolean; later?: Date; branch?: BranchLine;
@@ -106,7 +106,8 @@ function compose(kind: ReminderKind, v: MessageVars, now: Date): string {
     case "ack_cancel":
       return block(`Entendido${who}. ${YourAppt} del ${day} a las ${time} quedó *cancelada*, según su solicitud.`, `Que tenga ${WISH[moment(now)]}.\n${bye}`);
     case "ask_cancel":
-      return block(hello, `Para evitar errores${who}, ¿nos confirma que desea *cancelar* ${yourAppt}?`, card(v.startsAt, undefined, v.branch), more, "*1* Cancelar\n*2* Mantener mi cita\n*3* Reprogramar", bye);
+      return block(hello, `Para evitar errores${who}, ¿nos confirma que desea *cancelar* ${yourAppt}?`, card(v.startsAt, undefined, v.branch), more,
+        v.soft ? "Si le resulta más cómodo, con gusto podemos *reprogramar* para otro día." : "", "*1* Cancelar\n*2* Mantener mi cita\n*3* Reprogramar", bye);
     case "ack_query": {
       const intro = v.already
         ? `Con mucho gusto. ${YourAppt} ya se encuentra *confirmada*:`

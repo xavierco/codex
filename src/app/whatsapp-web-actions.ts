@@ -4,12 +4,12 @@ import { revalidatePath } from "next/cache";
 import type { FormState } from "@/app/actions";
 import { UserError } from "@/lib/core";
 import { requirePermiso } from "@/lib/guardas";
-import { waConnect, waDisconnect, waRegenerateQr, waSetAi, waSetEnabled } from "@/lib/whatsapp/web";
+import { waConnect, waDisconnect, waRegenerateQr, waSetAi, waSetEnabled, waSetOptions } from "@/lib/whatsapp/web";
 
 async function respond(fn: () => Promise<string>): Promise<FormState> {
   try {
     const ok = await fn();
-    revalidatePath("/ajustes/whatsapp");
+    revalidatePath("/", "layout"); // el aviso de desconexión vive en el layout
     return { ok };
   } catch (error) {
     if (error instanceof UserError) return { error: error.message };
@@ -44,5 +44,13 @@ export async function waAiAction(_: FormState, form: FormData): Promise<FormStat
     enabled: form.get("ai_enabled") === "on",
     knowledge: String(form.get("ai_knowledge_base") ?? ""),
     dailyLimit: String(form.get("ai_daily_limit") ?? ""),
+  }));
+}
+
+export async function waOptionsAction(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requirePermiso("waOptionsAction");
+  return respond(() => waSetOptions(user, {
+    usePolls: form.get("use_polls") === "on",
+    alertEmail: String(form.get("alert_email") ?? ""),
   }));
 }

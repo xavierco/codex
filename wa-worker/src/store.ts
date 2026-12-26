@@ -13,6 +13,7 @@ import { courtesyDecision, type ReplyDetail } from "./parser.js";
 import { isWorkerMessageId } from "./message-id.js";
 import { BOOKING_KINDS, isBookingKind, type BookingKind, type BookingPayload, type BookingVars } from "./booking-messages.js";
 import { NO_BOOKING, type BookingReply } from "./booking.js";
+import type { PollOption } from "./polls.js";
 import { answerSession, answerWaitOffer, askBranchChange, branchChangeTarget, closeBooking, findSession, findWaitOffer, offerSlots, offerWaitlist, startBooking, sweep, type Outcome } from "./booking-flow.js";
 
 export type SessionState = "disconnected" | "qr" | "connected" | "paused" | "error";
@@ -33,7 +34,15 @@ export type SessionRow = {
   ai_enabled?: boolean;
   ai_knowledge_base?: string;
   ai_daily_limit?: number;
+  /** Migración 038. */
+  use_polls?: boolean;
+  disconnected_at?: Date | null;
+  disconnect_reason?: string | null;
 };
+
+/** Encuesta enviada bajo un recordatorio. `phone`: solo dígitos (58…). */
+export type NewPoll = { clinicId: string; waMessageId: string; chatJid: string; phone: string; appointmentId: string; secretB64: string; options: string[] };
+export type PollRow = { id: string; phone: string; chatJid: string; appointmentId: string; secretB64: string; options: string[]; handled: boolean };
 
 export type OutboundJob = {
   id: string;
@@ -49,6 +58,7 @@ export type OutboundJob = {
   offer?: OfferVars;
   /** Sede de la cita, si tiene una asignada. */
   branch?: BranchLine;
+  appointment_id?: string;
   /** Fase 5.1: datos del paciente y del pedido espontáneo. */
   sex?: string | null;
   confirmed?: boolean;
@@ -60,7 +70,7 @@ export type OutboundJob = {
 /** Lo que el texto dice de la reprogramación (nunca el texto). */
 export type RescheduleReply = { choice: Choice | null; refusesReschedule: boolean };
 
-export type SessionPatch = Partial<Pick<SessionRow, "state" | "phone" | "last_connected_at" | "enabled" | "dry_run" | "last_error">>;
+export type SessionPatch = Partial<Pick<SessionRow, "state" | "phone" | "last_connected_at" | "enabled" | "dry_run" | "last_error" | "disconnected_at" | "disconnect_reason">>;
 
 /** `phone`: solo respuestas (nunca recordatorios) para ese chat. `excludePhones`: chats que se atienden aparte. */
 export type ClaimFilter = { phone?: string; excludePhones?: string[] };
@@ -70,6 +80,12 @@ export interface Store {
   ensureSession(clinicId: string): Promise<SessionRow>;
   patchSession(clinicId: string, patch: SessionPatch): Promise<void>;
   listEnabledClinics(): Promise<string[]>;
+  /** Anota desde cuándo está caída una sesión encendida (conserva la primera hora). */
+  markDisconnected?(clinicId: string, reason: string): Promise<void>;
+  savePoll?(poll: NewPoll): Promise<void>;
+  findPoll?(clinicId: string, waMessageId: string): Promise<PollRow | null>;
+  /** Voto de una encuesta: actúa una sola vez y solo sobre la cita de esa encuesta. */
+  applyPollVote?(clinicId: string, poll: PollRow, option: PollOption, at: Date): Promise<"inactive" | "duplicate" | "handled">;
   /** Cuántos envíos (simulados o reales) hay en la bitácora desde `since`. */
   countDispatched(clinicId: string, since: Date): Promise<number>;
   /** Reclama la siguiente fila 'baileys' lista de ESTE consultorio (revalidada: cita activa, consentimiento, sin BAJA). */
@@ -225,6 +241,37 @@ export class PgStore implements Store {
     return (await this.q<{ clinic_id: string }>("select clinic_id from wa_sessions where enabled")).map((r) => r.clinic_id);
   }
 
+  async markDisconnected(clinicId: string, reason: string) {
+    await this.q(
+      "update wa_sessions set disconnected_at=coalesce(disconnected_at, now()), disconnect_reason=$2, updated_at=now() where clinic_id=$1 and enabled",
+      [clinicId, reason.replace(/[^a-z0-9_.:-]/gi, "").slice(0, 40)],
+    );
+  }
+
+  async savePoll(p: NewPoll) {
+    await this.q(
+      `insert into wa_polls (id, clinic_id, wa_message_id, chat_jid, phone_e164, kind, appointment_id, message_secret_b64, options_json)
+       values ($1,$2,$3,$4,$5,'reminder_confirm',$6,$7,$8::jsonb) on conflict (clinic_id, wa_message_id) do nothing`,
+      [randomUUID(), p.clinicId, p.waMessageId, p.chatJid, `+${p.phone}`, p.appointmentId, p.secretB64, JSON.stringify(p.options)],
+    );
+  }
+
+  async findPoll(clinicId: string, waMessageId: string): Promise<PollRow | null> {
+    const [r] = await this.q<{ id: string; chat_jid: string; phone_e164: string; appointment_id: string | null; message_secret_b64: string; options_json: string[]; handled_at: Date | null }>(
+      "select id, chat_jid, phone_e164, appointment_id, message_secret_b64, options_json, handled_at from wa_polls where clinic_id=$1 and wa_message_id=$2",
+      [clinicId, waMessageId],
+    );
+    if (!r?.appointment_id) return null;
+    return { id: r.id, chatJid: r.chat_jid, phone: r.phone_e164.replace(/\D/g, ""), appointmentId: r.appointment_id, secretB64: r.message_secret_b64, options: r.options_json, handled: !!r.handled_at };
+  }
+
+  async applyPollVote(clinicId: string, poll: PollRow, option: PollOption, at: Date) {
+    const intent = option === "Confirmar cita" ? "confirm" : option === "Reprogramar" ? "reschedule" : "cancel";
+    // «explicit» solo para confirmar: cancelar siempre pasa por la pregunta.
+    return this.applyReply(clinicId, `poll:${poll.id}`, poll.phone, intent, at, intent === "confirm" ? "explicit" : "plain",
+      undefined, undefined, null, { id: poll.id, appointmentId: poll.appointmentId });
+  }
+
   async countDispatched(clinicId: string, since: Date) {
     const [r] = await this.q<{ n: number }>("select count(*)::int as n from wa_dispatch_log where clinic_id=$1 and created_at >= $2::timestamptz", [clinicId, iso(since)]);
     return r?.n ?? 0;
@@ -330,7 +377,7 @@ export class PgStore implements Store {
       about: shared || toGuardian ? fullName(r.full_name) : "",
       sex: shared || toGuardian ? null : r.sex, confirmed: r.status !== "Pendiente", gestion,
       doc: maskDocument(r.id_number, r.id_type),
-      clinic_name: r.clinic_name, starts_at: startsAt, attempts: r.attempts, offer,
+      clinic_name: r.clinic_name, starts_at: startsAt, attempts: r.attempts, offer, appointment_id: r.appointment_id,
       branch: r.branch_name ? { name: r.branch_name, address: r.branch_address ?? "" } : undefined,
     };
   }
@@ -540,7 +587,7 @@ export class PgStore implements Store {
     });
   }
 
-  async applyReply(clinicId: string, eventKey: string, phone: string, intent: string, at: Date, detail: ReplyDetail = "plain", reply: RescheduleReply = { choice: null, refusesReschedule: false }, booking: BookingReply = NO_BOOKING, gestion: Gestion | null = null) {
+  async applyReply(clinicId: string, eventKey: string, phone: string, intent: string, at: Date, detail: ReplyDetail = "plain", reply: RescheduleReply = { choice: null, refusesReschedule: false }, booking: BookingReply = NO_BOOKING, gestion: Gestion | null = null, poll?: { id: string; appointmentId: string }) {
     const session = await this.getSession(clinicId);
     if (!session?.enabled) return "inactive" as const;
     const dry = session.dry_run !== false;
@@ -551,6 +598,10 @@ export class PgStore implements Store {
       // El mismo candado que usa la agenda del panel: nadie mueve la cita mientras se decide.
       await q("select pg_advisory_xact_lock(hashtext($1))", [clinicId]);
       const now = new Date();
+      // El voto se marca en la misma transacción: si algo falla, no se pierde.
+      if (poll && !(await q("update wa_polls set handled_at=now() where id=$1 and clinic_id=$2 and handled_at is null returning id", [poll.id, clinicId])).length) {
+        return "duplicate" as const;
+      }
       // Recordatorios (y fichas o preguntas de un pedido espontáneo) de ESTE consultorio a ese teléfono, enviados (o
       // simulados, en modo prueba) antes del mensaje.
       const sent = await q<{ appointment_id: string; patient_id: string; status: string; starts_at: Date; same_time: boolean; reminded_at: Date; kind: string; created_at: Date }>(
@@ -563,9 +614,10 @@ export class PgStore implements Store {
            where o.clinic_id=$1 and o.to_phone=$2 and o.transport='baileys'
              and (o.kind in ('r24','r2') or o.kind in ('ack_query','ask_cancel') and o.payload->>'gestion'='true')
              and (o.status in ('sent','delivered','read') or ($3::boolean and o.status='skipped' and o.error_code='dry_run'))
+             and ($6::text is null or o.appointment_id=$6::text)
          ) r where reminded_at > $4::timestamptz and reminded_at <= $5::timestamptz
          order by reminded_at desc`,
-        [clinicId, phone, dry, iso(new Date(now.getTime() - REPLY_WINDOW_MS)), iso(new Date(at.getTime() + CLOCK_SKEW_MS))],
+        [clinicId, phone, dry, iso(new Date(now.getTime() - REPLY_WINDOW_MS)), iso(new Date(at.getTime() + CLOCK_SKEW_MS)), poll?.appointmentId ?? null],
       );
       const last = sent[0];
       const ctx: Ctx = { q, clinicId, phone, dry, now };
@@ -575,7 +627,8 @@ export class PgStore implements Store {
         if (moved) return moved;
       }
       // Un pedido nuevo y claro no lo absorbe la lista de horarios abierta (salvo que sea otro día para ella).
-      if (!gestion || reply.choice) {
+      // Un voto habla de SU cita: no contesta listas, avisos ni conversaciones abiertas.
+      if (!poll && (!gestion || reply.choice)) {
         const answered = await this.offerReply(ctx, eventKey, intent, at, detail, reply.choice, last?.reminded_at);
         if (answered) return answered;
       }
@@ -592,10 +645,10 @@ export class PgStore implements Store {
           if (done) return done;
         }
       }
-      const booked = await this.bookingReply(ctx, eventKey, intent, at, detail, reply.choice, booking, last?.reminded_at, !!gestion && answering);
+      const booked = poll ? null : await this.bookingReply(ctx, eventKey, intent, at, detail, reply.choice, booking, last?.reminded_at, !!gestion && answering);
       if (booked) return booked;
       if (!last) return "handled" as const; // Sin recordatorio reciente, el chat no es nuestro: no se anota.
-      if (gestion) await closeOffers(q, clinicId, phone);
+      if (gestion || (poll && intent !== "reschedule")) await closeOffers(q, clinicId, phone);
       // Una pregunta espontánea se anotó en la misma transacción que la encoló (quizá en el mismo milisegundo).
       const reminded = new Date(last.kind === "ask_cancel" ? new Date(last.created_at).getTime() - 1 : last.reminded_at);
 
@@ -674,8 +727,8 @@ export class PgStore implements Store {
           const ask = async () => {
             const spontaneous = last.kind === "ack_query" || last.kind === "ask_cancel";
             // En modo prueba la pregunta de un recordatorio no se encola: solo se anota el simulacro.
-            const asked = spontaneous
-              ? await requeue(ctx, "ask_cancel", last.appointment_id, last.patient_id, { gestion: true })
+            const asked = spontaneous || (poll && !dry)
+              ? await requeue(ctx, "ask_cancel", last.appointment_id, last.patient_id, spontaneous ? { gestion: true, soft: !!poll } : { soft: true })
               : !dry && (detail === "explicit"
                 ? await requeue(ctx, "ask_cancel", last.appointment_id, last.patient_id)
                 : await this.askCancel(ctx, last.appointment_id, last.patient_id));

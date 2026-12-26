@@ -40,6 +40,9 @@ export function publicStatus(row: SessionRow, hasQr: boolean) {
     window_end_hour: row.window_end_hour,
     last_error: row.last_error,
     has_qr: hasQr,
+    use_polls: row.use_polls !== false,
+    disconnected_at: row.disconnected_at ? new Date(row.disconnected_at).toISOString() : null,
+    disconnect_reason: row.disconnect_reason ?? null,
   };
 }
 

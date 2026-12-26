@@ -8,12 +8,13 @@ import { handleInbound, type Brain } from "./inbound.js";
 import { KeyedQueue } from "./keyed-queue.js";
 import { isWorkerMessageId, newMessageId } from "./message-id.js";
 import type { Sender } from "./dispatcher.js";
+import { pollContent, votedOption } from "./polls.js";
 import type { SessionState, Store } from "./store.js";
 
 /** Lo mínimo que se usa de un socket de Baileys (permite simularlo en pruebas). */
 export type SocketLike = {
   ev: { on(event: string, cb: (data: any) => void): void };
-  sendMessage(jid: string, content: { text: string }, options?: { messageId: string }): Promise<{ key?: { id?: string | null } } | undefined>;
+  sendMessage(jid: string, content: { text: string } | ReturnType<typeof pollContent>, options?: { messageId: string }): Promise<{ key?: { id?: string | null } } | undefined>;
   sendPresenceUpdate?(type: string, jid?: string): Promise<void>;
   logout(): Promise<void>;
   end(error?: Error): void;
@@ -172,6 +173,7 @@ export class SessionManager implements Sender {
           .then(() => (gen === e.generation ? this.onConnection(e, u) : undefined))
           .catch(() => this.o.log("connection_event_error", { clinic: e.clinicId }));
       });
+      bundle.sock.ev.on("messages.update", (u) => { if (gen === e.generation) e.inbox = e.inbox.then(() => this.onUpdates(e, u)).catch(() => this.o.log("poll_vote_error", { clinic: e.clinicId })); });
       bundle.sock.ev.on("messages.upsert", (u) => { if (gen === e.generation) e.inbox = e.inbox.then(() => this.onMessages(e, u)).catch(() => this.o.log("inbound_error", { clinic: e.clinicId })); });
     } catch {
       if (gen !== e.generation) return;
@@ -190,6 +192,12 @@ export class SessionManager implements Sender {
   private async fail(e: Entry, code: string) {
     e.connected = false;
     await this.setState(e, "error", { last_error: code });
+    await this.down(e, code);
+  }
+
+  /** Para el aviso del panel: desde cuándo y por qué (código corto). Nunca tras «Desconectar». */
+  private async down(e: Entry, reason: string) {
+    try { await this.o.store.markDisconnected?.(e.clinicId, reason); } catch { this.o.log("state_write_error", { clinic: e.clinicId }); }
   }
 
   private async onConnection(e: Entry, u: any): Promise<void> {
@@ -204,7 +212,7 @@ export class SessionManager implements Sender {
       e.qr = null;
       hardenSessionDir(sessionDir(this.o.root, e.clinicId));
       const digits = String(e.bundle?.sock.user?.id ?? "").split(/[:@]/)[0].replace(/\D/g, "");
-      await this.setState(e, "connected", { phone: /^\d{8,15}$/.test(digits) ? digits : null, last_connected_at: new Date(), last_error: null });
+      await this.setState(e, "connected", { phone: /^\d{8,15}$/.test(digits) ? digits : null, last_connected_at: new Date(), last_error: null, disconnected_at: null, disconnect_reason: null });
       this.o.log("connected", { clinic: e.clinicId });
     } else if (u?.connection === "close") {
       if (e.connectedAt !== undefined && Date.now() - e.connectedAt >= STABLE_MS) e.attempts = 0;
@@ -220,6 +228,7 @@ export class SessionManager implements Sender {
         e.generation++;
         try { this.wipe(e.clinicId); } catch { this.o.log("wipe_error", { clinic: e.clinicId }); }
         await this.setState(e, "disconnected", { phone: null, last_error: "sesion_cerrada" });
+        await this.down(e, "sesion_cerrada");
         this.o.log("logged_out", { clinic: e.clinicId });
         return;
       }
@@ -227,6 +236,7 @@ export class SessionManager implements Sender {
       if (code === FORBIDDEN || code === REPLACED) {
         // Insistir empeora las cosas (bloqueo del número, o dos equipos peleándose la sesión).
         e.wantRunning = false;
+        await this.down(e, code === FORBIDDEN ? "numero_bloqueado" : "sesion_reemplazada"); // antes de apagar la automatización
         await this.setState(e, "error", { last_error: code === FORBIDDEN ? "numero_bloqueado" : "sesion_reemplazada", ...(code === FORBIDDEN ? { enabled: false } : {}) });
         this.o.log("session_stopped", { clinic: e.clinicId, code });
         return;
@@ -235,10 +245,12 @@ export class SessionManager implements Sender {
         // QR sin escanear: no se insiste solo. El administrador pide uno nuevo.
         e.wantRunning = false;
         await this.setState(e, "disconnected", { last_error: "qr_expirado" });
+        await this.down(e, "qr_expirado");
         return;
       }
       if (code === RESTART_REQUIRED) { await this.open(e); return; }
       await this.setState(e, "error", { last_error: `cierre_${code || "desconocido"}` });
+      await this.down(e, `cierre_${code || "desconocido"}`);
       this.scheduleReconnect(e);
     }
   }
@@ -249,7 +261,7 @@ export class SessionManager implements Sender {
     if (e.attempts >= MAX_RECONNECTS) {
       e.wantRunning = false;
       this.o.log("reconnect_gave_up", { clinic: e.clinicId, attempts: e.attempts });
-      void this.setState(e, "error", { last_error: "sin_reconexion" });
+      void this.setState(e, "error", { last_error: "sin_reconexion" }).then(() => this.down(e, "sin_reconexion"));
       return;
     }
     const wait = backoffMs(e.attempts++, this.o.random);
@@ -297,18 +309,51 @@ export class SessionManager implements Sender {
     }
   }
 
-  private async receive(clinicId: string, msg: { id: string; phone: string; text: string; at?: Date }) {
+  /** Votos de encuesta que Baileys ya descifró. Solo cuentan los del propio paciente. */
+  private async onUpdates(e: Entry, updates: any): Promise<void> {
+    for (const u of Array.isArray(updates) ? updates : []) {
+      try {
+        const pollId: unknown = u?.key?.id;
+        if (typeof pollId !== "string" || !Array.isArray(u?.update?.pollUpdates)) continue;
+        for (const vote of u.update.pollUpdates) {
+          const key = vote?.pollUpdateMessageKey;
+          if (!key || key.fromMe) continue;
+          const option = votedOption(vote);
+          if (!option) continue;
+          const poll = await this.o.store.findPoll?.(e.clinicId, pollId);
+          if (!poll || poll.handled) continue;
+          const remote: string = key.remoteJid ?? "";
+          const phone = await this.chatPhone(e, [remote, key.remoteJidAlt, key.senderPn], remote);
+          if (phone ? phone !== poll.phone : remote !== poll.chatJid) continue;
+          const ms = Number(vote.senderTimestampMs);
+          const at = Number.isFinite(ms) && ms > 0 ? new Date(ms) : new Date();
+          void this.chats.run(`${e.clinicId}:${poll.phone}`, () => this.answering(e.clinicId, poll.phone, async (queued) => {
+            if ((await this.o.store.applyPollVote?.(e.clinicId, poll, option, at)) === "handled") queued();
+          })).catch(() => this.o.log("poll_vote_error", { clinic: e.clinicId }));
+        }
+      } catch {
+        this.o.log("poll_vote_error", { clinic: e.clinicId });
+      }
+    }
+  }
+
+  private receive(clinicId: string, msg: { id: string; phone: string; text: string; at?: Date }) {
+    return this.answering(clinicId, msg.phone, async (onQueued) => {
+      await handleInbound(this.o.store, clinicId, msg, { brain: this.o.brain, onQueued });
+    });
+  }
+
+  /** Aparta el chat del ciclo de recordatorios mientras se decide y envía la respuesta al momento. */
+  private async answering(clinicId: string, phone: string, run: (queued: () => void) => Promise<void>) {
     const replies = this.o.replies;
-    const release = replies?.hold(clinicId, msg.phone);
+    const release = replies?.hold(clinicId, phone);
     let dispatching = false;
     try {
-      await handleInbound(this.o.store, clinicId, msg, {
-        brain: this.o.brain,
-        onQueued: replies && (() => {
-          dispatching = true;
-          // Sin esperar el envío: el siguiente mensaje de este chat puede ir leyéndose.
-          void replies.dispatch(clinicId, msg.phone).catch(() => this.o.log("reply_error", { clinic: clinicId })).finally(release);
-        }),
+      await run(() => {
+        if (!replies) return;
+        dispatching = true;
+        // Sin esperar el envío: el siguiente mensaje de este chat puede ir leyéndose.
+        void replies.dispatch(clinicId, phone).catch(() => this.o.log("reply_error", { clinic: clinicId })).finally(release);
       });
     } finally {
       if (!dispatching) release?.();
@@ -371,7 +416,7 @@ export class SessionManager implements Sender {
     this.stopSocket(e);
     e.opening = undefined;
     this.wipe(e.clinicId);
-    await this.setState(e, "disconnected", { phone: null, last_error: null });
+    await this.setState(e, "disconnected", { phone: null, last_error: null, disconnected_at: null, disconnect_reason: null });
   }
 
   /** Reanuda al arrancar el worker las sesiones que ya tienen credenciales (sin QR nuevo). */
@@ -390,6 +435,15 @@ export class SessionManager implements Sender {
     await sleep(options?.composingMs ?? 2_000 + Math.floor((this.o.random ?? Math.random)() * 3_000));
     const res = await e.bundle.sock.sendMessage(jid, { text }, { messageId: newMessageId() });
     return { id: res?.key?.id ?? null };
+  }
+
+  async sendPoll(clinicId: string, phone: string, secret: Uint8Array): Promise<{ id: string | null; chatJid: string }> {
+    const e = this.entries.get(assertClinicId(clinicId));
+    if (!e?.connected || !e.bundle) throw new Error("not_connected");
+    if (!/^(58|57)\d{10}$/.test(phone)) throw new Error("invalid_phone");
+    const chatJid = `${phone}@s.whatsapp.net`;
+    const res = await e.bundle.sock.sendMessage(chatJid, pollContent(secret), { messageId: newMessageId() });
+    return { id: res?.key?.id ?? null, chatJid };
   }
 
   async shutdown(): Promise<void> {

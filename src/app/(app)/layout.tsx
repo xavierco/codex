@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import Avatar from "@/components/Avatar";
+import AvisoWhatsApp from "@/components/AvisoWhatsApp";
 import Brand from "@/components/Brand";
 import Icon from "@/components/Icon";
 import Nav from "@/components/Nav";
@@ -9,6 +10,7 @@ import VersionNueva from "@/components/VersionNueva";
 import { fuenteNombre } from "../fuentes/nombre";
 import { version } from "@/lib/version";
 import { hasLogo } from "@/lib/logo";
+import { waAlert } from "@/lib/whatsapp/web";
 import { shortName } from "@/lib/messages";
 import { requireUser } from "@/lib/session";
 import { temaActual } from "@/lib/tema-actual";
@@ -23,6 +25,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const roleLabel = ROL_NOMBRE[user.role];
   const logo = await hasLogo(user.clinicId);
   const tema = await temaActual();
+  const avisoWa = await waAlert(user);
   const conTema = tema !== "white";
   // Un nombre largo, o con una palabra muy larga, baja de tamaño para no partirse.
   const nombreLargo = user.clinicName.length > 28 || user.clinicName.split(/\s+/).some((palabra) => palabra.length > 14);
@@ -72,7 +75,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         {conTema && <p className="t-powered">Powered by Citadent</p>}
         </div>
       </aside>
-      <main className="page">{children}<SiteFooter /></main>
+      <main className="page">{avisoWa && <AvisoWhatsApp desde={avisoWa.since} puedeReconectar={puede(user, "/ajustes/whatsapp")} />}{children}<SiteFooter /></main>
       <VersionNueva v={version()} />
       <SupportChat key={user.id} usuario={user.id} nombre={shortName(user.fullName).slice(0, 40)} v={version()} />
     </div>

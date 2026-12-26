@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { waAiAction, waConnectAction, waDisconnectAction, waRegenerateAction, waToggleAction } from "@/app/whatsapp-web-actions";
+import { waAiAction, waConnectAction, waDisconnectAction, waOptionsAction, waRegenerateAction, waToggleAction } from "@/app/whatsapp-web-actions";
 import ActionForm from "@/components/ActionForm";
+import FichaIA from "@/components/FichaIA";
 import RefrescarCada from "@/components/RefrescarCada";
 import { requirePermiso } from "@/lib/guardas";
 import { waWebView } from "@/lib/whatsapp/web";
@@ -84,6 +85,17 @@ export default async function ConectarWhatsAppPage() {
         </ActionForm>
       </section>
       <section className="card stack">
+        <h2>Encuestas y avisos</h2>
+        <p className="muted">Con las encuestas, después de cada recordatorio el paciente puede tocar «Confirmar cita», «Reprogramar» o «Cancelar cita». También puede seguir respondiendo por texto.</p>
+        <ActionForm action={waOptionsAction} submit="Guardar opciones">
+          <label><input type="checkbox" role="switch" name="use_polls" defaultChecked={v.usePolls} /> Encuestas interactivas (Polls)</label>
+          <label>Correo para alertas de desconexión (opcional)
+            <input type="email" name="alert_email" maxLength={254} defaultValue={v.alertEmail} />
+          </label>
+          <p className="muted small">El correo queda guardado; por ahora el aviso aparece solo en el panel, todavía no se envía por correo.</p>
+        </ActionForm>
+      </section>
+      <section className="card stack">
         <h2>Asistente IA</h2>
         <p className="muted">
           Contesta los mensajes en texto libre con los datos del consultorio y la agenda. Requiere la automatización encendida. Si falla o se alcanza el límite, se sigue como siempre.
@@ -94,10 +106,7 @@ export default async function ConectarWhatsAppPage() {
         </p>
         <ActionForm action={waAiAction} submit="Guardar asistente">
           <label><input type="checkbox" name="ai_enabled" defaultChecked={v.aiEnabled} /> Asistente IA (Claude Haiku)</label>
-          <label>Ficha de conocimiento del consultorio
-            <textarea name="ai_knowledge_base" rows={10} maxLength={8000} defaultValue={v.aiKnowledge}
-              placeholder={"Servicios: limpieza, resinas, ortodoncia…\nPrecios referenciales: consulta $…\nHorarios: lunes a viernes 8:00–12:00 y 14:00–18:00\nSedes: …\nFormas de pago: efectivo, pago móvil, Zelle…\nIndicaciones: llegar 10 minutos antes…"} />
-          </label>
+          <FichaIA valor={v.aiKnowledge} />
           <label>Límite diario de turnos
             <input type="number" name="ai_daily_limit" min={0} max={5000} step={1} defaultValue={v.aiDailyLimit} />
           </label>

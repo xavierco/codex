@@ -25,12 +25,17 @@ export type WaWebView = {
   /** ¿El servicio de WhatsApp tiene la clave de Anthropic? Nunca su valor. null = no se pudo consultar. */
   aiKeyConfigured: boolean | null;
   aiTurnsToday: number;
+  usePolls: boolean;
+  disconnectedAt: string | null;
+  disconnectReason: string | null;
+  alertEmail: string;
 };
 
 type SessionRow = {
   state: WaState; phone: string | null; last_connected_at: Date | string | null; enabled: boolean; dry_run: boolean;
   max_per_hour: number; max_per_day: number; window_start_hour: number; window_end_hour: number; last_error: string | null;
   ai_enabled: boolean; ai_knowledge_base: string; ai_daily_limit: number;
+  use_polls: boolean; disconnected_at: Date | string | null; disconnect_reason: string | null; alert_email: string | null;
 };
 
 const TIMEOUT_MS = 4_000;
@@ -66,6 +71,7 @@ const DEFAULT_VIEW: WaWebView = {
   workerUp: false, state: "disconnected", phone: null, lastConnectedAt: null, enabled: false, dryRun: true,
   maxPerHour: 25, maxPerDay: 120, windowStart: 8, windowEnd: 20, lastError: null, qr: null,
   aiEnabled: false, aiKnowledge: "", aiDailyLimit: 300, aiKeyConfigured: null, aiTurnsToday: 0,
+  usePolls: true, disconnectedAt: null, disconnectReason: null, alertEmail: "",
 };
 
 /** Estado de la sesión de ESTE consultorio: lo guardado en la base más, si el worker responde, el QR vigente. */
@@ -73,7 +79,8 @@ export async function waWebView(user: User): Promise<WaWebView> {
   requireAdmin(user);
   const [row] = await sql<SessionRow>(
     `select state, phone, last_connected_at, enabled, dry_run, max_per_hour, max_per_day, window_start_hour, window_end_hour, last_error,
-       ai_enabled, ai_knowledge_base, ai_daily_limit
+       ai_enabled, ai_knowledge_base, ai_daily_limit,
+       use_polls, disconnected_at, disconnect_reason, alert_email
      from wa_sessions where clinic_id=$1`,
     [user.clinicId],
   );
@@ -84,6 +91,8 @@ export async function waWebView(user: User): Promise<WaWebView> {
         enabled: row.enabled, dryRun: row.dry_run !== false, maxPerHour: row.max_per_hour, maxPerDay: row.max_per_day,
         windowStart: row.window_start_hour, windowEnd: row.window_end_hour, lastError: row.last_error,
         aiEnabled: row.ai_enabled, aiKnowledge: row.ai_knowledge_base, aiDailyLimit: row.ai_daily_limit,
+        usePolls: row.use_polls !== false, disconnectReason: row.disconnect_reason, alertEmail: row.alert_email ?? "",
+        disconnectedAt: row.disconnected_at ? new Date(row.disconnected_at).toISOString() : null,
       }
     : { ...DEFAULT_VIEW };
   const [usage] = await sql<{ turns: number }>(
@@ -142,4 +151,26 @@ export async function waSetAi(user: User, input: { enabled: boolean; knowledge: 
     [user.clinicId, input.enabled, knowledge, limit],
   );
   return "Asistente IA guardado.";
+}
+
+export async function waSetOptions(user: User, input: { usePolls: boolean; alertEmail: string }): Promise<string> {
+  requireAdmin(user);
+  const email = input.alertEmail.trim().toLowerCase();
+  if (email && (email.length > 254 || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]{2,}$/.test(email))) throw new UserError("Escribe un correo válido o déjalo vacío.");
+  await sql(
+    `insert into wa_sessions (clinic_id, use_polls, alert_email) values ($1,$2,$3)
+     on conflict (clinic_id) do update set use_polls=$2, alert_email=$3, updated_at=now()`,
+    [user.clinicId, input.usePolls, email || null],
+  );
+  return "Opciones de WhatsApp guardadas.";
+}
+
+/** Aviso del panel: automatización encendida y WhatsApp caído. Null = no hay nada que avisar. Para cualquier usuario del consultorio. */
+export async function waAlert(user: User): Promise<{ since: string | null } | null> {
+  const [row] = await sql<{ disconnected_at: Date | string | null }>(
+    "select disconnected_at from wa_sessions where clinic_id=$1 and enabled and state <> 'connected'",
+    [user.clinicId],
+  );
+  if (!row) return null;
+  return { since: row.disconnected_at ? new Date(row.disconnected_at).toISOString() : null };
 }

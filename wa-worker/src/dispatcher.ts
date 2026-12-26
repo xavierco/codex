@@ -4,12 +4,15 @@ import { humanPauseMs, remainingQuota, veDayStart, withinWindow } from "./limits
 import { isBookingKind, renderBooking } from "./booking-messages.js";
 import { KeyedQueue } from "./keyed-queue.js";
 import { renderMessage } from "./messages.js";
+import { newPollSecret, POLL_OPTIONS } from "./polls.js";
 import type { OutboundJob, SessionRow, Store } from "./store.js";
 
 export interface Sender {
   /** Envía texto a un número (solo dígitos, 58…). Devuelve id del proveedor. Lanza Error con código corto si falla. */
   sendText(clinicId: string, phone: string, text: string, options?: { composingMs: number }): Promise<{ id: string | null }>;
   isConnected(clinicId: string): boolean;
+  /** Encuesta nativa bajo el recordatorio (opcional). */
+  sendPoll?(clinicId: string, phone: string, secret: Uint8Array): Promise<{ id: string | null; chatJid: string }>;
 }
 
 export type Deps = {
@@ -161,7 +164,26 @@ async function deliver(clinicId: string, job: OutboundJob, dry: boolean, deps: D
     return "stop";
   }
   log("sent", { clinic: clinicId, outbound: job.id, kind: job.kind });
+  await sendReminderPoll(clinicId, job, deps);
   return "sent";
+}
+
+/** El recordatorio de texto ya salió: si la encuesta falla se anota el código y no pasa nada más. */
+async function sendReminderPoll(clinicId: string, job: OutboundJob, deps: Deps) {
+  const { store, sender, log } = deps;
+  if ((job.kind !== "r24" && job.kind !== "r2") || !job.appointment_id || !sender.sendPoll || !store.savePoll) return;
+  try {
+    if ((await store.getSession(clinicId))?.use_polls !== true) return;
+    const secret = newPollSecret();
+    const sent = await sender.sendPoll(clinicId, job.to_phone, secret);
+    if (!sent.id) return;
+    await store.savePoll({
+      clinicId, waMessageId: sent.id, chatJid: sent.chatJid, phone: job.to_phone, appointmentId: job.appointment_id,
+      secretB64: Buffer.from(secret).toString("base64"), options: [...POLL_OPTIONS],
+    });
+  } catch (error) {
+    log("poll_error", { clinic: clinicId, outbound: job.id, code: errorCode(error) });
+  }
 }
 
 /**

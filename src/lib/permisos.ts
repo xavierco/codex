@@ -180,6 +180,7 @@ export const PERMISOS = {
   waDisconnectAction: "dueno",
   waToggleAction: "dueno",
   waAiAction: "dueno",
+  waOptionsAction: "dueno",
 
   // API
   "GET /api/version": "publico",
