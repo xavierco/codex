@@ -9,6 +9,7 @@ import ActionForm from "@/components/ActionForm";
 import Buscable from "@/components/Buscable";
 import Icon from "@/components/Icon";
 import LogoField from "@/components/LogoField";
+import VersionApp from "@/components/VersionApp";
 import { fiscalData, listServices } from "@/lib/billing";
 import { listBranches } from "@/lib/branches";
 import { esAdmin } from "@/lib/permisos";
@@ -26,6 +27,7 @@ export default async function SettingsPage() {
         <h1>Ajustes</h1>
         <AccountSection user={user} />
         <p className="muted">Los usuarios los administra el odontólogo.</p>
+        <VersionApp />
       </div>
     );
   }
@@ -147,6 +149,7 @@ export default async function SettingsPage() {
           </div>
         </ActionForm>
       </section>
+      <VersionApp />
     </div>
   );
 }

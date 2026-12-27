@@ -184,3 +184,7 @@ npm test
 ```powershell
 npm run typecheck
 ```
+
+## Versión
+
+El archivo `VERSION` (AAAAMMDD-N) es la fuente única de la versión publicada; se muestra al pie de Ajustes (con «· Demo» si `DEMO_MODE=1`). Cada publicación lleva el tag `vAAAAMMDD-N`.
