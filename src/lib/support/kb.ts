@@ -279,7 +279,7 @@ export const KB: Entrada[] = [
     id: "papeleo",
     titulo: "Papeleo del consultorio",
     palabras: ["papeleo", "obligaciones", "declaracion", "impuestos", "tramites", "documentos del consultorio", "permiso sanitario", "vencimiento"],
-    respuesta: "Solo el odontólogo, en «Papeleo».\n1. «Fechas pendientes»: «Agregar fechas propuestas» o «Agregar otra fecha»; al cumplirla, «Ya lo hice».\n2. «Documentos del consultorio»: «Guardar documento» (avisa 60 días antes de vencer) y «Archivar» al renovarlo.",
+    respuesta: "Solo el odontólogo, en «Papeleo».\n1. «Fechas pendientes»: «Agregar fechas propuestas» o «Agregar otra fecha»; al cumplirla, «Ya lo hice».\n2. «Bóveda documental»: «Subir documento» (PDF, foto o CSV; avisa 60 días antes de vencer), «Descargar» o «Borrar».\n3. «Carpeta SENIAT del mes»: resumen en USD y Bs y «Descargar paquete para el contador».",
   },
   {
     id: "relacion",

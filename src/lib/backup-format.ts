@@ -49,6 +49,8 @@ export const TABLES: { name: string; order: string; batch: number }[] = [
   { name: "expenses", order: "created_at, id", batch: 1 },
   { name: "voids", order: "created_at, id", batch: 500 },
   { name: "cash_closings", order: "created_at, id", batch: 200 },
+  { name: "payment_verifications", order: "verified_at, payment_id", batch: 500 },
+  { name: "fiscal_adapter_config", order: "clinic_id", batch: 10 },
   { name: "clinic_documents", order: "created_at, id", batch: 1 },
   { name: "obligations", order: "created_at, id", batch: 200 },
   { name: "obligation_completions", order: "done_at, id", batch: 500 },

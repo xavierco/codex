@@ -12,6 +12,7 @@ const ITEMS: { href: string; label: string; icon: IconName; tono: string; latera
   { href: "/caja", label: "Caja", icon: "wallet", tono: "naranja" },
   { href: "/reportes", label: "Reportes", icon: "chart", tono: "turquesa" },
   { href: "/papeleo", label: "Papeleo", icon: "file", tono: "rosa" },
+  { href: "/pendientes", label: "Pendientes", icon: "clock", tono: "ambar", lateral: true },
   { href: "/usuarios", label: "Usuarios", icon: "userPlus", tono: "azul", lateral: true },
   { href: "/ajustes", label: "Ajustes", icon: "gear", tono: "morado" },
 ];

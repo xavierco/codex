@@ -69,6 +69,10 @@ export const PERMISOS = {
   "/pacientes/[id]/periodontograma/[exam]": "clinico",
   "/papeleo": "dueno",
   "/papeleo/relacion": "dueno",
+  "/papeleo/seniat": "dueno",
+  "/papeleo/boveda": "dueno",
+  "/papeleo/fiscal": "dueno",
+  "/pendientes": "equipo",
   "/remisiones": "equipo",
   "/usuarios": "dueno",
   "/reportes": "dueno",
@@ -77,6 +81,7 @@ export const PERMISOS = {
 
   // Partes de una pantalla que no todos ven
   "ver:totales-caja": "dueno",
+  "ver:pagos-por-verificar": "dueno",
 
   // Acciones: ingreso y cuenta
   loginAction: "publico",
@@ -189,6 +194,9 @@ export const PERMISOS = {
   removeObligationAction: "dueno",
   addDocumentAction: "dueno",
   archiveDocumentAction: "dueno",
+  deleteDocumentAction: "dueno",
+  guardarFiscalAction: "dueno",
+  verificarPagoAction: "dueno",
   waConnectAction: "dueno",
   waRegenerateAction: "dueno",
   waDisconnectAction: "dueno",
@@ -224,6 +232,7 @@ export const PERMISOS = {
   "GET /api/pacientes/plantilla": "dueno",
   "GET /api/precios/exportar": "dueno",
   "GET /api/relacion": "dueno",
+  "GET /api/seniat/paquete": "dueno",
   "GET /api/reportes": "dueno",
 } as const satisfies Record<string, Quien>;
 
