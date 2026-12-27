@@ -87,15 +87,32 @@ export async function doctorDe(query: Query, user: Pick<User, "clinicId">, valor
   return valor;
 }
 
-/** El médico de la cita de hoy del paciente, para proponerlo al cobrar o escribir. */
-export async function medicoDeHoy(user: User, patientId: string): Promise<string | null> {
-  const hoy = dateKey();
+/** La cita de hoy del paciente: la última que ya empezó o, si ninguna, la próxima. `doctor_id` null = el titular. */
+async function citaDeHoy(user: User, patientId: string, now: Date): Promise<{ doctor_id: string | null } | null> {
+  const hoy = dateKey(now);
   const [cita] = await sql<{ doctor_id: string | null }>(
     `select doctor_id from appointments where clinic_id=$1 and patient_id=$2 and status = any($3) and starts_at >= $4 and starts_at < $5
-     order by starts_at desc limit 1`,
-    [user.clinicId, patientId, BUSY, caracasInstant(hoy, "00:00")!.toISOString(), caracasInstant(addDays(hoy, 1), "00:00")!.toISOString()],
+     order by (starts_at <= $6::timestamptz) desc, case when starts_at <= $6::timestamptz then starts_at end desc, starts_at limit 1`,
+    [user.clinicId, patientId, BUSY, caracasInstant(hoy, "00:00")!.toISOString(), caracasInstant(addDays(hoy, 1), "00:00")!.toISOString(), now.toISOString()],
   );
-  return cita?.doctor_id ?? null;
+  return cita ?? null;
+}
+
+/** El médico de la cita de hoy del paciente, para proponerlo al escribir. */
+export async function medicoDeHoy(user: User, patientId: string, now: Date = new Date()): Promise<string | null> {
+  return (await citaDeHoy(user, patientId, now))?.doctor_id ?? null;
+}
+
+/**
+ * A quién se propone atribuir un cobro (null = el titular): el de la cita de hoy, también si es del titular. Sin cita,
+ * solo quien entra como Asistencial con una especialidad odontológica de la lista; un Admin o un asistente, nunca.
+ */
+export async function medicoDelCobro(user: User, patientId: string, now: Date = new Date()): Promise<string | null> {
+  const cita = await citaDeHoy(user, patientId, now);
+  if (cita) return cita.doctor_id;
+  if (user.role !== "asistencial" || !user.doctorId) return null;
+  const yo = (await medicos(user)).find((m) => m.id === user.doctorId);
+  return yo && yo.especialidad !== "Otra" && SPECIALTIES.includes(yo.especialidad) ? yo.id : null;
 }
 
 export type Acceso = "admin" | "asistencial";

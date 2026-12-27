@@ -1,6 +1,7 @@
 // Fase 3: reprogramación por WhatsApp (0 % IA). Todo corre dentro de la transacción y el candado de agenda de applyReply.
 import { randomUUID } from "node:crypto";
 import { addDays, dayKey, isFree, proposeSlots, SEARCH_DAYS, instant, type Agenda, type Hours, type OfferContext, type Slot } from "./availability.js";
+import { offerWaitlist } from "./booking-flow.js";
 import type { Choice } from "./choice.js";
 import type { GestionPayload, ReminderKind } from "./messages.js";
 
@@ -125,6 +126,13 @@ export async function moveAppointment(c: Ctx, a: Appt, startsAt: string, endsAt:
      select clinic_id, created_by, 'cita_estado', 'appointment', id, $3 from appointments where id=$1 and clinic_id=$2`,
     [a.id, c.clinicId, `Reprogramada ${BY_PATIENT}: ${a.starts_at.toISOString()} → ${startsAt}`],
   );
+  // Si desactivaron la sede de la cita, pasa a la principal activa (o queda sin sede).
+  await c.q(
+    `update appointments a set branch_id = (select id from clinic_branches where clinic_id=$2 and is_active
+       order by is_default desc, sort_order, name, id limit 1)
+     where a.id=$1 and a.clinic_id=$2 and exists (select 1 from clinic_branches b where b.id=a.branch_id and b.clinic_id=$2 and not b.is_active)`,
+    [a.id, c.clinicId],
+  );
   // Nada de lo que seguía en cola para la hora anterior debe salir.
   await c.q("update wa_outbound set status='skipped' where clinic_id=$1 and appointment_id=$2 and status='queued'", [c.clinicId, a.id]);
   await c.q("update wa_inbound set needs_review=false where clinic_id=$1 and appointment_id=$2 and action='ask_cancel'", [c.clinicId, a.id]);
@@ -175,6 +183,8 @@ export async function answerOffer(c: Ctx, offer: OfferRow, choice: Choice): Prom
   }
   const end = new Date(start + current.minutes * 60_000).toISOString();
   if (!c.dry) await moveAppointment(c, a, slot.starts_at, end);
+  // El horario que deja libre va a la lista de espera, igual que al cancelar.
+  await offerWaitlist(c, a.starts_at, a.ends_at);
   await c.q("update wa_reschedule_offers set status='completed', chosen=$2::jsonb, updated_at=clock_timestamp() where id=$1", [offer.id, JSON.stringify(slot)]);
   await resolveReviews(c, a.id);
   await requeue(c, "ack_reschedule_done", a.id, a.patient_id);

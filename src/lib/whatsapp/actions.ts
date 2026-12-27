@@ -63,7 +63,8 @@ const skipQueued = (query: Query, appointmentId: string) =>
 
 export async function cancelByPatient(query: Query, t: Target): Promise<boolean> {
   const rows = await query(
-    `update appointments set status='Cancelada', cancel_reason=$2, updated_at=now()
+    `update appointments set status='Cancelada', cancel_reason=$2, updated_at=now(),
+       waitlist_pending = exists (select 1 from wa_sessions w where w.clinic_id=appointments.clinic_id and w.enabled)
      where id=$1 and status in ('Pendiente','Confirmada','En camino') and starts_at > now() returning id`,
     [t.appointmentId, BY_PATIENT],
   );

@@ -12,6 +12,7 @@ import { activeBranches } from "@/lib/branches";
 import { MISSED_CALLS } from "@/lib/features";
 import { atendio, hayVarios, medicos } from "@/lib/doctors";
 import { openCalls } from "@/lib/followup";
+import { totalPendientes } from "@/lib/pendientes";
 import { paperworkAlerts } from "@/lib/paperwork";
 import { type Clave, esAdmin, puede } from "@/lib/permisos";
 import { dayVisits, dueReminders, messageData } from "@/lib/reminders";
@@ -59,6 +60,8 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
   const calls = MISSED_CALLS ? (await openCalls(user)).length : 0;
   const toSend = (await dueReminders(user, now)).filter(({ visit }) => visit.whatsapp_opt_in).length;
 
+  const pendientes = day === today ? await totalPendientes(user) : 0;
+
   // La próxima cita de hoy que todavía no ha terminado.
   const next = day === today ? appointments.find((a) => ["Pendiente", "Confirmada", "En camino", "En sala"].includes(a.status) && new Date(a.ends_at) > now) : undefined;
   const tema = await temaActual();
@@ -80,6 +83,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
     const porHacer: Parameters<typeof AgendaTema>[0]["porHacer"] = [];
     if (porAgendar) porHacer.push({ href: "/remisiones", icon: "userPlus", titulo: `${porAgendar} ${porAgendar === 1 ? "remisión" : "remisiones"} por agendar`, detalle: "Ver" });
     if (toSend) porHacer.push({ href: "/manana", icon: "clock", titulo: `${toSend} ${toSend === 1 ? "recordatorio" : "recordatorios"} por enviar`, detalle: "Enviar ahora" });
+    if (pendientes) porHacer.push({ href: "/pendientes", icon: "clock", titulo: `${pendientes} ${pendientes === 1 ? "pendiente" : "pendientes"} por resolver`, detalle: "Ver listas" });
     if (alerts.length) porHacer.push({ href: "/papeleo", icon: "file", titulo: "Papeleo", detalle: alerts.slice(0, 3).join(" ") + (alerts.length > 3 ? ` Y ${alerts.length - 3} más.` : "") });
     return (
       <AgendaTema
@@ -146,6 +150,11 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
           </Link>
         ))}
       </nav>
+      {pendientes > 0 && (
+        <p className="notice warn">
+          {pendientes} {pendientes === 1 ? "pendiente" : "pendientes"} por resolver. <Link href="/pendientes">Ver listas</Link>
+        </p>
+      )}
       {toSend > 0 && (
         <p className="notice warn">
           {toSend} {toSend === 1 ? "recordatorio" : "recordatorios"} por enviar. <Link href="/manana">Enviar ahora</Link>

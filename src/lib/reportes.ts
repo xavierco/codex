@@ -6,7 +6,7 @@
 import { balanceOf, type Charge, chargesWhere, type Payment, paymentsWhere } from "./billing";
 import type { User } from "./core";
 import { sql } from "./db";
-import { hayVarios, medicos } from "./doctors";
+import { hayVarios, type Medico, medicos } from "./doctors";
 import { Expense, expensesBetween } from "./expenses";
 import { formatBs, formatRate, formatUsd, methodOf, usdFromBs } from "./money";
 import { requireAdmin } from "./permisos";
@@ -132,29 +132,50 @@ export function notaTasas(tasas: string[]): string {
   return a === b ? `tasa ${a}` : `tasas de ${a} a ${b}`;
 }
 
-export type Grupo<T> = { nombre: string; usd: number; items: T[] };
-function agrupar<T>(lista: T[], nombre: (x: T) => string, valor: (x: T) => number): Grupo<T>[] {
+/** `clave` identifica el grupo; `nombre` es lo que se muestra. */
+export type Grupo<T> = { clave: string; nombre: string; usd: number; items: T[] };
+function agrupar<T>(lista: T[], clave: (x: T) => string, valor: (x: T) => number, nombre: (x: T) => string = clave): Grupo<T>[] {
   const mapa = new Map<string, Grupo<T>>();
   for (const x of lista) {
-    const g = mapa.get(nombre(x)) ?? { nombre: nombre(x), usd: 0, items: [] };
+    const k = clave(x);
+    const g = mapa.get(k) ?? { clave: k, nombre: nombre(x), usd: 0, items: [] };
     g.usd += valor(x);
     g.items.push(x);
-    mapa.set(g.nombre, g);
+    mapa.set(k, g);
   }
   return [...mapa.values()].sort((a, b) => b.usd - a.usd);
 }
 export const nombreMetodo = (p: Payment) => methodOf(p.method)?.label ?? p.method;
 export const porMetodo = (pagos: Cobrado[]) => agrupar(pagos, nombreMetodo, (p) => p.usd_cents);
-export const porCategoria = (gastos: Gasto[]) => agrupar(gastos, (e) => e.category || "Sin categoría", (e) => e.usd ?? 0).filter((g) => g.usd > 0);
+export const porCategoria = (gastos: Gasto[]) => agrupar(gastos, (e) => e.category || "Sin categoría", (e) => e.usd ?? 0).filter((g) => g.usd !== 0); // un saldo a favor (nota de crédito) también cuenta
 
-/** El pago no dice a qué línea va: se reparte según el precio de cada una; el último se lleva el resto. */
+/** Reparte `total` céntimos según los pesos, sin perder ni inventar ninguno (restos mayores). */
+function repartir(total: number, pesos: number[]): number[] {
+  const suman = suma(pesos, (p) => p);
+  if (!suman) return pesos.map((_, i) => (i === pesos.length - 1 ? total : 0));
+  const partes = pesos.map((p) => Math.floor((total * p) / suman));
+  const faltan = total - suma(partes, (p) => p);
+  pesos.map((p, i) => ({ i, resto: (total * p) % suman })).sort((a, b) => b.resto - a.resto || a.i - b.i).slice(0, faltan).forEach(({ i }) => partes[i]++);
+  return partes;
+}
+
+/**
+ * El pago no dice a qué línea va: se reparte según lo que le falta a cada una, así un cobro saldado en varios abonos
+ * deja cada línea en su precio exacto y ninguna queda en negativo.
+ */
 export function porTratamiento(pagos: Cobrado[]) {
+  const falta = new Map<string, number[]>();
   const partes = pagos.flatMap((p) => {
-    let queda = p.usd_cents;
+    const precios = p.cargo.items.map((i) => i.usd_cents);
+    const pendiente = falta.get(p.cargo.id) ?? [...precios];
+    falta.set(p.cargo.id, pendiente);
+    const abona = Math.min(p.usd_cents, suma(pendiente, (x) => x));
+    const valores = repartir(abona, pendiente);
+    // Lo que sobra del total (céntimos de redondeo del cambio) se reparte según los precios.
+    repartir(p.usd_cents - abona, precios).forEach((extra, i) => (valores[i] += extra));
     return p.cargo.items.map((item, i) => {
-      const valor = i === p.cargo.items.length - 1 ? queda : Math.round((p.usd_cents * item.usd_cents) / p.cargo.total_usd_cents);
-      queda -= valor;
-      return { nombre: item.name, valor, paciente: p.cargo.patient_id, pago: p.id };
+      pendiente[i] = Math.max(0, pendiente[i] - valores[i]);
+      return { nombre: item.name, valor: valores[i], paciente: p.cargo.patient_id, pago: p.id };
     });
   });
   return agrupar(partes, (x) => x.nombre, (x) => x.valor);
@@ -199,22 +220,35 @@ export async function deudores(user: User, hoy = dateKey()): Promise<Deudor[]> {
   const con = (await chargesWhere(user, "true", [])).filter((c) => balanceOf(c) > 0);
   return agrupar(con, (c) => c.patient_id, balanceOf).map((g) => {
     const desde = g.items.map((c) => c.on_date).sort()[0];
-    return { id: g.nombre, nombre: g.items[0].patient_name, usd: g.usd, desde, dias: dias(desde, hoy) };
+    return { id: g.clave, nombre: g.items[0].patient_name, usd: g.usd, desde, dias: dias(desde, hoy) };
   });
 }
 
-/** Cobrado según quién atendió. Vacío con un solo médico. */
+/** Con varios activos, o con algún cobro atendido por otro que el titular (aunque hoy quede uno solo). */
+const separaPorMedico = (todos: Medico[], pagos: Cobrado[]) => hayVarios(todos) || pagos.some((p) => p.cargo.doctor_id);
+
+/** Cómo se muestra cada médico: los homónimos se distinguen por especialidad y, si aún coinciden, por número. */
+function nombreDe(todos: Medico[]) {
+  const veces = (lista: string[], x: string) => lista.filter((y) => y === x).length;
+  const nombres = todos.map((m) => m.nombre);
+  const largos = todos.map((m) => (veces(nombres, m.nombre) > 1 && m.especialidad ? `${m.nombre} (${m.especialidad})` : m.nombre));
+  const porId = new Map(todos.map((m, i) => [m.id, veces(largos, largos[i]) > 1 ? `${largos[i]} · ${veces(largos.slice(0, i + 1), largos[i])}` : largos[i]]));
+  return (p: Cobrado) => porId.get(p.cargo.doctor_id ?? "") ?? "";
+}
+
+/** Cobrado según quién atendió. Vacío si todo fue del único médico. */
 export async function porMedico(user: User, pagos: Cobrado[]) {
   const todos = await medicos(user);
-  if (!hayVarios(todos)) return [];
-  return agrupar(pagos, (p) => todos.find((m) => m.id === (p.cargo.doctor_id ?? ""))?.nombre ?? "", (p) => p.usd_cents);
+  if (!separaPorMedico(todos, pagos)) return [];
+  return agrupar(pagos, (p) => p.cargo.doctor_id ?? "", (p) => p.usd_cents, nombreDe(todos));
 }
 
 export async function hojas(user: User, r: Rango): Promise<Sheet[]> {
   const m = await movimientos(user, r.desde, r.hasta);
   const t = totales(m);
   const todos = await medicos(user);
-  const varios = hayVarios(todos);
+  const varios = separaPorMedico(todos, m.pagos);
+  const atendido = nombreDe(todos);
   const money = (cents: number): Cell => ({ money: cents });
   const tasa = (v: string | null): Cell => (v ? { rate: v } : "");
   return [
@@ -238,7 +272,7 @@ export async function hojas(user: User, r: Rango): Promise<Sheet[]> {
       header: ["Fecha", "Paciente", "Tratamiento", "Forma de pago", "Moneda", "Recibido", "Tasa", "En USD", ...(varios ? ["Atendido por"] : [])],
       rows: m.pagos.map((p): Cell[] => [
         formatDate(p.on_date), p.cargo.patient_name, p.cargo.items.map((i) => i.name).join(", "), nombreMetodo(p), p.currency === "USD" ? "USD" : "Bs.",
-        money(p.amount_cents), tasa(p.rate), money(p.usd_cents), ...(varios ? [todos.find((x) => x.id === (p.cargo.doctor_id ?? ""))?.nombre ?? ""] : []),
+        money(p.amount_cents), tasa(p.rate), money(p.usd_cents), ...(varios ? [atendido(p)] : []),
       ]),
     },
     {

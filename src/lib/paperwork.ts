@@ -23,7 +23,28 @@ export const SUGGESTED = [
 ] as const;
 
 export type Obligation = { id: string; title: string; notes: string; due_on: string; repeats: string };
-export type ClinicDocument = { id: string; title: string; expires_on: string | null; has_file: boolean };
+export type ClinicDocument = { id: string; title: string; category: string; expires_on: string | null; has_file: boolean; file_name: string | null };
+
+export const DOCUMENT_CATEGORIES = [
+  { key: "rif", label: "RIF" },
+  { key: "permiso_sanitario", label: "Permiso sanitario MPPS" },
+  { key: "licencia_municipal", label: "Licencia municipal" },
+  { key: "soporte_contable", label: "Soportes contables" },
+  { key: "declaracion_seniat", label: "Declaraciones SENIAT" },
+  { key: "contrato", label: "Contratos" },
+  { key: "otros", label: "Otros" },
+] as const;
+
+export const expiryState = (expires: string | null, today: string = dateKey()): "vencido" | "por_vencer" | "vigente" | null => {
+  if (!expires) return null;
+  const days = daysUntil(expires, today);
+  return days < 0 ? "vencido" : days <= DOCUMENT_NOTICE_DAYS ? "por_vencer" : "vigente";
+};
+
+/** Un CSV no tiene firma: se exige la extensión y que sea texto sin bytes de control. */
+function esCsv(file: Uint8Array, name: string): boolean {
+  return /\.csv$/i.test(name) && !file.some((b) => b < 32 && b !== 9 && b !== 10 && b !== 13);
+}
 
 export function daysUntil(day: string, today: string = dateKey()): number {
   return Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
@@ -101,25 +122,28 @@ export function removeObligation(user: User, id: string) {
 export async function listClinicDocuments(user: User): Promise<ClinicDocument[]> {
   requireAdmin(user);
   return sql<ClinicDocument>(
-    `select id, title, to_char(expires_on,'YYYY-MM-DD') as expires_on, content is not null as has_file from clinic_documents
+    `select id, title, category, file_name, to_char(expires_on,'YYYY-MM-DD') as expires_on, content is not null as has_file from clinic_documents
      where clinic_id=$1 and not archived order by expires_on nulls last, title`,
     [user.clinicId],
   );
 }
 
-export function addClinicDocument(user: User, input: { title: string; expires: string; file?: Uint8Array }) {
+export function addClinicDocument(user: User, input: { title: string; expires: string; file?: Uint8Array; category?: string; fileName?: string }) {
   requireAdmin(user);
   const title = input.title.trim().slice(0, 120);
   if (title.length < 3) throw new UserError("Escriba el nombre del documento.");
   if (input.expires && !isDateKey(input.expires)) throw new UserError("La fecha de vencimiento no es válida.");
   const file = input.file?.length ? input.file : null;
   if (file && file.length > MAX_FILE_BYTES) throw new UserError("El archivo supera los 8 MB.");
-  const mime = file ? detectMime(file) : null;
-  if (file && !mime) throw new UserError("Solo se aceptan fotos (JPG, PNG, WEBP) y PDF.");
+  const fileName = (input.fileName ?? "").split(/[\\/]/).pop()!.replace(/[\u0000-\u001f"]/g, "").slice(0, 120);
+  const mime = file ? (detectMime(file) ?? (esCsv(file, fileName) ? "text/csv" : null)) : null;
+  if (file && !mime) throw new UserError("Solo se aceptan fotos (JPG, PNG, WEBP), PDF y CSV.");
+  const category = input.category || "otros";
+  if (!DOCUMENT_CATEGORIES.some((c) => c.key === category)) throw new UserError("Elija la categoría.");
   return transaction(async (query) => {
     const id = newId("doc");
-    await query("insert into clinic_documents (id, clinic_id, title, expires_on, mime, content, created_by) values ($1,$2,$3,$4,$5,$6,$7)", [
-      id, user.clinicId, title, input.expires || null, mime, file, user.id,
+    await query("insert into clinic_documents (id, clinic_id, title, expires_on, mime, content, created_by, category, file_name) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)", [
+      id, user.clinicId, title, input.expires || null, mime, file, user.id, category, file ? fileName || null : null,
     ]);
     await audit(query, user, "documento_agregado", "clinic_document", id);
     return id;
@@ -131,6 +155,20 @@ export function archiveClinicDocument(user: User, id: string) {
   return transaction(async (query) => {
     await query("update clinic_documents set archived=true where id=$1 and clinic_id=$2", [id, user.clinicId]);
     await audit(query, user, "documento_archivado", "clinic_document", id);
+  });
+}
+
+/** Borra el archivo de la base y deja la constancia de quién y cuándo. */
+export function deleteClinicDocument(user: User, id: string) {
+  requireAdmin(user);
+  return transaction(async (query) => {
+    const [row] = await query(
+      `update clinic_documents set content=null, mime=null, file_name=null, archived=true, deleted_at=now(), deleted_by=$3
+       where id=$1 and clinic_id=$2 and deleted_at is null returning id`,
+      [id, user.clinicId, user.id],
+    );
+    if (!row) throw new UserError("Documento no encontrado.");
+    await audit(query, user, "documento_borrado", "clinic_document", id);
   });
 }
 

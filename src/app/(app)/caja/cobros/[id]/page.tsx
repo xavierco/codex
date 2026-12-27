@@ -7,6 +7,7 @@ import CopyButton from "@/components/CopyButton";
 import PaymentForm from "@/components/PaymentForm";
 import PrintButton from "@/components/PrintButton";
 import VoidForm from "@/components/VoidForm";
+import { activeBranches } from "@/lib/branches";
 import { balanceOf, getCharge, invoiceText, paymentsWhere } from "@/lib/billing";
 import { firmado, medicos } from "@/lib/doctors";
 import { hasLogo } from "@/lib/logo";
@@ -64,7 +65,7 @@ export default async function ChargePage({ params }: { params: Promise<{ id: str
           {payments.map((p) => (
             <article key={p.id} className={p.voided ? "card voided" : "card"}>
               <p className="line">
-                <span>{formatDate(p.on_date)} · {methodOf(p.method)?.label}{p.reference ? ` · ref. ${p.reference}` : ""}</span>
+                <span>{formatDate(p.on_date)} · {methodOf(p.method)?.label}{p.reference ? ` · ref. ${p.reference}` : ""}{p.group_id ? " · pago mixto" : ""}</span>
                 <strong>{formatMoney(p.amount_cents, p.currency)}</strong>
               </p>
               <p className="muted small">= {p.currency === "USD" ? formatBs(p.bs_cents) : formatUsd(p.usd_cents)} a {formatRate(p.rate)}</p>
@@ -78,7 +79,7 @@ export default async function ChargePage({ params }: { params: Promise<{ id: str
         <section className="card stack no-print">
           <h2>Registrar pago</h2>
           <p className="muted small">Para abonos o pagos posteriores de este cobro.</p>
-          <PaymentForm action={addPaymentAction.bind(null, charge.id)} balance={balance} today={today} tasa={tasa!} />
+          <PaymentForm action={addPaymentAction.bind(null, charge.id)} balance={balance} today={today} tasa={tasa!} sedes={(await activeBranches(user)).map((b) => ({ id: b.id, name: b.name }))} />
         </section>
       )}
 

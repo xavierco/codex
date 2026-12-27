@@ -308,7 +308,9 @@ export async function runTool(c: Ctx, state: TurnState, name: string, input: Inp
       // Sin branch_id se conserva la sede de la cita; si no tenía y hay una sola activa, se le asigna.
       const active = await listActiveBranches(c.q, c.clinicId);
       const chosen = input.branch_id === appt.branch_id ? undefined : chosenBranch(active, input.branch_id);
-      const branch = chosen ?? (!appt.branch_id && active.length === 1 ? active[0] : undefined);
+      const kept = active.some((b) => b.id === appt.branch_id);
+      // Sede desactivada: pasa a la principal activa. Sin sede y con una sola activa: esa.
+      const branch = chosen ?? (!kept && (appt.branch_id || active.length === 1) ? active[0] : undefined);
       const sameTime = at === startsAt.getTime();
       if (sameTime && !chosen) throw new ToolError("mismo_horario: la cita ya está en esa fecha y hora; ofrezca un horario distinto");
       const current = (await loadAppt(c, appt.id))!;
@@ -323,8 +325,9 @@ export async function runTool(c: Ctx, state: TurnState, name: string, input: Inp
         await moveAppointment(c, current, new Date(at).toISOString(), new Date(end).toISOString());
         if (branch) await c.q("update appointments set branch_id=$3 where id=$1 and clinic_id=$2", [appt.id, c.clinicId, branch.id]);
       }
+      if (!sameTime) await offerWaitlist(c, startsAt, current.ends_at);
       state.appointmentId = appt.id;
-      state.receipts.push(await receipt(c, "ack_reschedule_done", patient, new Date(at), branch ?? branchOf(appt)));
+      state.receipts.push(await receipt(c, "ack_reschedule_done", patient, new Date(at), branch ?? (kept ? branchOf(appt) : undefined)));
       return { ok: true };
     }
     case "cancel_appointment": {

@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { createChargeAction } from "@/app/money-actions";
 import ChargeForm from "@/components/ChargeForm";
+import { activeBranches } from "@/lib/branches";
 import { listServices } from "@/lib/billing";
-import { elegibles, medicoDeHoy, medicos } from "@/lib/doctors";
+import { elegibles, medicoDelCobro, medicos } from "@/lib/doctors";
 import { formatPhone, getPatient, searchPatients } from "@/lib/patients";
 import { tasaDelDia } from "@/lib/rates";
 import { requirePermiso } from "@/lib/guardas";
@@ -34,7 +35,7 @@ export default async function NewChargePage({ searchParams }: { searchParams: Pr
   }
 
   const today = dateKey();
-  const delDia = (await medicoDeHoy(user, patient.id)) ?? user.doctorId ?? null;
+  const delDia = await medicoDelCobro(user, patient.id);
   const tasa = await tasaDelDia(user, today);
   // A un menor se le factura al representante.
   const minor = !!patient.birth_date && ageOn(patient.birth_date) < 18 && !!patient.guardian_name;
@@ -45,6 +46,7 @@ export default async function NewChargePage({ searchParams }: { searchParams: Pr
       <ChargeForm
         medicos={elegibles(await medicos(user), delDia)}
         medico={delDia}
+        sedes={(await activeBranches(user)).map((b) => ({ id: b.id, name: b.name }))}
         action={createChargeAction}
         patientId={patient.id}
         today={today}

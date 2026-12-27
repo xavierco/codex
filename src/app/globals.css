@@ -623,6 +623,11 @@ input[aria-invalid="true"] { border-color: var(--danger); }
   /* Entero otra vez con el foco del teclado o si la pantalla muestra un error. */
   .support-fab.recogido:focus-visible, body:has(.notice.error[role="alert"]) .support-fab.recogido { translate: none; justify-content: center; padding-left: 0; border-radius: 999px; }
 }
+/* Con el odontograma en pantalla (el periodontograma ya usa su barra), la ayuda no flota: queda al final de la página, sin tapar piezas. */
+@media screen and (max-width: 1023px) {
+  body:has(.page .arch) .shell > .support-fab { position: static; display: flex; margin: 8px 12px calc(96px + env(safe-area-inset-bottom)) auto; translate: none; justify-content: center; padding-left: 0; border-radius: 999px; }
+  body:has(.page .arch) .shell > .support-fab[hidden] { display: none; }
+}
 @media print { .support-fab, .support-panel { display: none !important; } }
 @media (prefers-reduced-motion: reduce) {
   .support-fab, .support-fab:active, .support-panel { transition: none; animation: none; transform: none; }

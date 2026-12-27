@@ -43,6 +43,7 @@ export default async function PatientHeader({ user, patient, tab }: { user: User
       <div className="actions">
         {montos && <Link className="button" href={`/caja/cobrar?paciente=${patient.id}`}>Cobrar</Link>}
         {montos && <Link className="button" href={`/caja?paciente=${patient.id}`}>Ver cobros</Link>}
+        {montos && <Link className="button" href={`${base}/presupuestos`}>Presupuestos</Link>}
         <Link className="button" href={`${base}/editar`}>Editar datos</Link>
       </div>
       {patient.provisional && <p className="notice warn">Ficha provisional: complete los datos cuando el paciente llegue.</p>}

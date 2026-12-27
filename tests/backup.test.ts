@@ -9,6 +9,8 @@ import { addAssistant, login, setupClinic, userBySession } from "@/lib/accounts"
 import { appointmentsOn, createAppointment, reschedule } from "@/lib/appointments";
 import { addService, createCharge, recordInvoice, voidRecord } from "@/lib/billing";
 import { addExpense } from "@/lib/expenses";
+import { verificarPago } from "@/lib/pendientes";
+import { guardarAdaptadorFiscal } from "@/lib/seniat";
 import { addClinicDocument, addObligation, completeObligation, listObligations } from "@/lib/paperwork";
 import { addMissedCall, markFollowUp } from "@/lib/followup";
 import { saveRate } from "@/lib/rates";
@@ -62,6 +64,9 @@ async function seedMoney() {
   });
   await voidRecord(dentist, "expense", expense, "repetido");
   await addClinicDocument(dentist, { title: "Permiso sanitario", expires: "2027-03-01", file: bytes });
+  const [{ id: pagoId }] = await sql<{ id: string }>("select id from payments limit 1");
+  await verificarPago(dentist, pagoId);
+  await guardarAdaptadorFiscal(dentist, { mode: "interno", providerName: "", providerRif: "", authorization: "" });
   await addObligation(dentist, { title: "Declarar", due: "2027-01-31", repeats: "mensual", notes: "" });
   const [obligation] = await listObligations(dentist);
   await completeObligation(dentist, obligation.id, obligation.due_on);

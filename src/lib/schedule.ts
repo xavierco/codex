@@ -53,6 +53,9 @@ export function saveHours(user: User, input: Hours) {
   if (rest && (!isTime(input.breakFrom) || !isTime(input.breakTo) || input.breakFrom >= input.breakTo)) {
     throw new UserError("El descanso no es válido. Deje ambas horas vacías si atiende corrido.");
   }
+  if (rest && (input.breakFrom < input.from || input.breakTo > input.to)) {
+    throw new UserError("El descanso debe quedar dentro del horario de atención.");
+  }
   const hours: Hours = { days, from: input.from, to: input.to, breakFrom: input.breakFrom, breakTo: input.breakTo };
   return transaction(async (query) => {
     await query("update clinics set hours=$2::jsonb where id=$1", [user.clinicId, JSON.stringify(hours)]);

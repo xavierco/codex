@@ -177,7 +177,14 @@ export async function rescheduleIn(query: Query, user: User, id: string, slot: S
   if (already.length) throw new UserError("Esta cita ya fue reprogramada.");
   // La inasistencia y la cancelación se conservan para las estadísticas.
   if (current.status === "Pendiente" || current.status === "Confirmada") {
-    await query("update appointments set status='Reprogramada', updated_at=now() where id=$1", [id]);
+    // Si cambia la hora, wa-worker ofrece la anterior a la lista de espera (igual que al cancelar).
+    const freed = parseSlot(slot).start.getTime() !== new Date(current.starts_at).getTime();
+    await query(
+      `update appointments a set status='Reprogramada', updated_at=now(),
+         waitlist_pending = $2::boolean and a.starts_at > now() and exists (select 1 from wa_sessions w where w.clinic_id=a.clinic_id and w.enabled)
+       where a.id=$1`,
+      [id, freed],
+    );
   }
   const nueva = await insertAppointment(query, user, current.patient_id, slot, id, current.doctor_id, current.branch_id);
   await query("update referrals set appointment_id=$2 where appointment_id=$1", [id, nueva]);

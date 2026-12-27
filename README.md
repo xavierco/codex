@@ -46,6 +46,9 @@ Pestaña junto al odontograma, con sus mismos permisos. 6 sitios por diente: son
 - **Caja → Tasa BCV:** se actualiza sola desde bcv.org.ve (al arrancar y cada 30 minutos), sin pisar una escrita a mano; «Actualizar ahora» la consulta en el momento y si no hay internet o la página cambia, se escribe a mano. Cada cobro y pago guarda la tasa del día y los Bs de ese momento.
 - **La app no emite facturas.** En cada cobro copie los datos al portal del SENIAT o a su medio autorizado y anote el número y control que le asigne.
 - Cobros, pagos y gastos no se editan ni se borran: se anulan con un motivo (solo el odontólogo o un Admin).
+- **Ficha → Presupuestos:** plan de tratamiento con etapas opcionales (pendiente, aceptada, en curso, completada, cancelada), subtotales en USD y Bs a la tasa del día. No es factura.
+- **Cobro → Dividir en varias formas de pago:** un abono repartido entre USD y Bs; cada tramo guarda su medio, tasa y referencia.
+- **Caja → Arqueo de caja:** cobrado por medio y moneda, contado contra esperado e historial de cierres (dueño y Admin).
 - **Caja → Gastos y compras:** guarde cada compra con foto o PDF del soporte.
 - **Papeleo → Relación del mes:** el paquete .zip trae el Excel (ventas, compras y detalle) y los soportes. Para PDF use «Imprimir o guardar PDF».
 - **Papeleo:** fechas por cumplir y documentos con vencimiento. Las fechas propuestas salen de `docs/01-obligaciones-venezuela.md`; confírmelas con su contador.

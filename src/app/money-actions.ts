@@ -1,12 +1,14 @@
 "use server";
 
+import { verificarPago } from "@/lib/pendientes";
+import { guardarAdaptadorFiscal } from "@/lib/seniat";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { FormState } from "@/app/actions";
 import { addPayment, addService, createCharge, PaymentInput, recordInvoice, removeService, saveFiscalData, voidRecord, VoidKind } from "@/lib/billing";
 import { UserError } from "@/lib/core";
 import { addExpense } from "@/lib/expenses";
-import { addClinicDocument, addObligation, addSuggested, archiveClinicDocument, completeObligation, removeObligation } from "@/lib/paperwork";
+import { addClinicDocument, addObligation, addSuggested, archiveClinicDocument, deleteClinicDocument, completeObligation, removeObligation } from "@/lib/paperwork";
 import { fetchBcvRate, saveRate, tasaDelDia, type TasaDia } from "@/lib/rates";
 import type { Clave } from "@/lib/permisos";
 import { requirePermiso } from "@/lib/guardas";
@@ -36,13 +38,20 @@ async function fileBytes(form: FormData): Promise<Uint8Array | undefined> {
   return new Uint8Array(await file.arrayBuffer());
 }
 
-const payment = (form: FormData): PaymentInput => ({
-  method: text(form, "method"),
-  amount: text(form, "amount"),
-  rate: text(form, "rate"),
-  date: text(form, "date"),
-  reference: text(form, "reference"),
-});
+/** Con «split_total» el formulario viene dividido: un method, amount y reference por tramo. */
+function payment(form: FormData): PaymentInput {
+  const amounts = form.getAll("amount").map(String);
+  const references = form.getAll("reference").map(String);
+  const tramos = form.getAll("method").map((method, i) => ({ method: String(method), amount: amounts[i] ?? "", reference: references[i] ?? "" }));
+  const mixto = form.has("split_total");
+  return {
+    ...(tramos[0] ?? { method: "", amount: "", reference: "" }),
+    rate: text(form, "rate"),
+    date: text(form, "date"),
+    branchId: text(form, "branch_id") || undefined,
+    ...(mixto ? { tramos, total: text(form, "split_total") } : {}),
+  };
+}
 
 export async function saveRateAction(_: FormState, form: FormData): Promise<FormState> {
   return run("saveRateAction", (user) => saveRate(user, text(form, "rate_date"), text(form, "rate")), "Tasa guardada.", "/caja");
@@ -156,12 +165,27 @@ export async function removeObligationAction(id: string, _: FormState): Promise<
 }
 
 export async function addDocumentAction(_: FormState, form: FormData): Promise<FormState> {
-  return run("addDocumentAction", async (user) => addClinicDocument(user, { title: text(form, "title"), expires: text(form, "expires"), file: await fileBytes(form) }),
-    "Documento guardado.",
-    "/papeleo",
-  );
+  const file = form.get("file");
+  return run("addDocumentAction", async (user) => addClinicDocument(user, {
+    title: text(form, "title"), expires: text(form, "expires"), category: text(form, "category"),
+    fileName: file instanceof File ? file.name : "", file: await fileBytes(form),
+  }), "Documento guardado.", "/papeleo", "/papeleo/boveda");
 }
 
 export async function archiveDocumentAction(id: string, _: FormState): Promise<FormState> {
-  return run("archiveDocumentAction", (user) => archiveClinicDocument(user, id), "", "/papeleo");
+  return run("archiveDocumentAction", (user) => archiveClinicDocument(user, id), "", "/papeleo", "/papeleo/boveda");
+}
+
+export async function deleteDocumentAction(id: string, _: FormState): Promise<FormState> {
+  return run("deleteDocumentAction", (user) => deleteClinicDocument(user, id), "", "/papeleo", "/papeleo/boveda");
+}
+
+export async function verificarPagoAction(id: string, _: FormState): Promise<FormState> {
+  return run("verificarPagoAction", (user) => verificarPago(user, id), "", "/pendientes", "/papeleo/seniat");
+}
+
+export async function guardarFiscalAction(_: FormState, form: FormData): Promise<FormState> {
+  return run("guardarFiscalAction", (user) => guardarAdaptadorFiscal(user, {
+    mode: text(form, "mode"), providerName: text(form, "provider_name"), providerRif: text(form, "provider_rif"), authorization: text(form, "authorization_ref"),
+  }), "Configuración guardada. No se emite ninguna factura desde Citadent.", "/papeleo/fiscal");
 }
