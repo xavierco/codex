@@ -60,6 +60,7 @@ svg { flex: none; }
 .inline { display: contents; }
 .muted { color: var(--muted); }
 .small { font-size: .8rem; }
+.version-app { text-align: center; margin: 0; }
 .big { font-size: 1.8rem; letter-spacing: -.02em; }
 .total { font-weight: 700; font-size: 1.15rem; }
 .voided { opacity: .6; }
